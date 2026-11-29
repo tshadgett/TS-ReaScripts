@@ -1,21 +1,30 @@
 -- @description TS_DrumToolbox - offline drum detection, bleed control, replacement, gate and noise for the whole kit
 -- @author Tim Shadgett
--- @version 1.0.5
+-- @version 1.0.6
 -- @changelog
---   Quantise (Cut):
---   - Crossfades always match the overlap at every join: REAPER's own auto
---     crossfade lengths are set too, so an earlier split's or edit's fade
---     no longer wins (no need for a crossfade clean-up script afterwards).
---   - A late hit moved later no longer replays the start of the hit before
---     it: the audio filling in behind it stops short of that hit. Where
---     there isn't room, the hit moves part way (shown in the preview).
---   Lanes: a hit's level label can be clicked and dragged like its line -
---   easier with a trackpad.
+--   Quantise:
+--   - No more flams from cuts: every cut is placed from the audio of every
+--     kit mic, where no sound is starting inside its crossfade - a mic that
+--     hears a drum early (Align, overheads, rooms, another drum's bleed)
+--     no longer has its attack split. Where there's no clean place within
+--     40 ms, Cut leaves that hit where it was played ("no clean cut").
+--   - The cut also goes before the earliest hit of any drum nearby (even
+--     one not ticked in Cuts from, or still doubtful). In Stretch the
+--     attack moves whole, unstretched.
+--   - When drums hit together, the kick or snare sets the timing, then a
+--     tom; a hi-hat or cymbal only when nothing else is there.
+--   - New projects start from the settings you used last; "Reset Quantise
+--     to the defaults" in the panel's menu.
+--   Detect: a "then next" switch beside Next - off, Keep / Bleed / Delete
+--   leave the view where it is.
+--   New action TS_DrumToolbox_Toggle: opens DrumToolbox, then hides and
+--   shows its window without closing it (for a toolbar button or a key).
 -- @provides
 --   [nomain] TS_DrumToolbox_core.lua
 --   [nomain] TS_DT_Edition.lua
 --   [main] TS_DrumToolbox_Detect.lua
 --   [main] TS_DrumToolbox_Clear.lua
+--   [main] TS_DrumToolbox_Toggle.lua
 --   TS_DrumToolbox_Guide.pdf
 -- @about
 --   Drum detection, alignment, quantising, levelling, gating and
@@ -414,6 +423,7 @@ local S = {
   det_result = nil,     -- { lines = {...}, when }
   confirm_reset = false,
   follow = r.GetExtState("TS_DrumToolbox", "follow") ~= "0",
+  auto_next = r.GetExtState("TS_DrumToolbox", "auto_next") ~= "0",   -- after a decision, on to the next to review
   preroll = ({ none = 1, beats2 = 1, bar1 = 1, bar2 = 1 })[r.GetExtState("TS_DrumToolbox", "preroll")] and r.GetExtState("TS_DrumToolbox", "preroll") or "none",
   listen = ({ solo = 1, kit = 1, mix = 1 })[r.GetExtState("TS_DrumToolbox", "listen")] and r.GetExtState("TS_DrumToolbox", "listen") or "kit",
 }
@@ -1455,8 +1465,10 @@ local function decided(label, fn, h)
   r.UpdateArrange()
   invalidate()
   kit_now()
-  -- on to the next one to review
+  -- on to the next one to review (unless that's turned off: then the view
+  -- stays where it is)
   S.sel = nil
+  if not S.auto_next then return end
   local list = {}
   for _, x in ipairs(cache.review or {}) do if not S.focus or x.lane.track == S.focus then list[#list + 1] = x end end
   for _, x in ipairs(list) do if x.proj > t + 1e-6 then select_hit(x, true); return end end
@@ -1811,6 +1823,7 @@ function UI.qprev_what(p)
   local where = r.format_timestr_pos(p.hit, "", 2)
   local s
   if p.manual and not p.moves then s = "stays: kept here by hand"
+  elseif p.stuck then s = string.format("stays: no clean place to cut - within 40 ms before it some mic is always starting a sound (the least, %+.0f dB in the crossfade); a cut there would flam. Stretch can move it", p.noclean or 0)
   elseif p.ride then
     s = p.moves and string.format("no cut: moves %+.1f ms with the audio around it, %.1f ms from the grid", p.move * 1000, math.abs(p.dev + p.move) * 1000)
       or string.format("no cut: stays with the audio around it, %.1f ms from the grid", math.abs(p.dev) * 1000)
@@ -2529,6 +2542,13 @@ local function draw_selected(kit)
   if icon_button("##prev", "prev", "Previous to review (P)" .. (S.focus and " on this lane" or ""), nil, 26) then step_review(-1) end
   ImGui.SameLine(ctx)
   if icon_button("##next", "next", "Next to review (N)" .. (S.focus and " on this lane" or ""), nil, 26) then step_review(1) end
+  ImGui.SameLine(ctx, 0, 8)
+  if UI.toggle("##auto_next", S.auto_next, S.auto_next and "After Keep, Bleed or Delete: on to the next to review (the lanes jump there)"
+      or "After Keep, Bleed or Delete: stay where you are") then
+    S.auto_next = not S.auto_next
+    r.SetExtState("TS_DrumToolbox", "auto_next", S.auto_next and "1" or "0", true)
+  end
+  ImGui.SameLine(ctx, 0, 4); ImGui.AlignTextToFramePadding(ctx); ImGui.TextDisabled(ctx, "then next")
   ImGui.SameLine(ctx, 0, 14)
   local al = add_lane()
   ImGui.BeginDisabled(ctx, not al)
@@ -2849,6 +2869,13 @@ function UI.draw_quant(kit)
       .. (nother > 0 and string.format("\n%d of them play another subdivision: a 16th or a triplet off the grid", nother) or "")
       .. (#pts > 0 and string.format("\noff the grid on average %.1f ms → %.1f ms; the biggest move %.1f ms", b / #pts * 1000, a / #pts * 1000, maxm * 1000) or "") }
     UI.head("qc", o.method == "stretch" and "Stretch" or "Cuts", { badges = { qb }, nbadges = 1, menu = function()
+      if ImGui.Selectable(ctx, "Reset Quantise to the defaults##q_reset") then
+        UI.qo = DT.quant_reset(); UI.qkey = nil
+        UI.qmsg = { "ok", os.date("%H:%M"), "Quantise's settings are back to the defaults (Natural, Stretch)." }
+      end
+      if ImGui.IsItemHovered(ctx) then
+        ImGui.SetTooltip(ctx, "Every Quantise setting back to how DrumToolbox comes. New projects start\nfrom the settings you used last; this resets those too.")
+      end
       if ImGui.Selectable(ctx, "Tidy the slices' hit markers##q_tidy") then
         r.Undo_BeginBlock2(0)
         r.PreventUIRefresh(1)
@@ -2917,15 +2944,18 @@ function UI.draw_quant(kit)
       end
       chip(string.format("%d move", nm), COL.accent, "Arrows in the lanes: from each hit to where it lands")
       local crowd = 0
-      local short = 0
+      local short, stuck = 0, 0
       for _, p in ipairs(pts) do
         if p.crowded then crowd = crowd + 1 end
+        if p.stuck then stuck = stuck + 1 end
         if p.short then short = short + 1 end
       end
       chip(string.format("%d stay", ncut - nm), COL.label, "Grey dots: on the grid already, under Min move, another subdivision, or outside the window"
         .. (crowd > 0 and string.format("\n%d of them in rolls or fills: moving them would pile their slices on their neighbours'", crowd) or ""))
       if nride > 0 then chip(string.format("%d ride along", nride), COL.dim,
         string.format("Dim in the lanes: no %s of their own - they move with the audio around them,\nwithin Group (%.1f ms) of their own target", word:sub(1, -2), o.group_ms or 0)) end
+      if stuck > 0 then chip(string.format("%d no clean cut", stuck), COL.mid,
+        "Hits that stay where they were played: within 40 ms before each, some mic is always starting\na sound, so a crossfade anywhere there would double an attack (a flam). Stretch can move them.") end
       if short > 0 then chip(string.format("%d part way", short), COL.mid,
         "Late hits moved only as far as there's audio behind them to fill in:\nany further and the start of the hit before would play twice") end
       if kept > 0 then chip(string.format("%d kept by hand", kept), COL.mid, "Amber locks: points you clicked to keep where they are") end
@@ -3733,14 +3763,54 @@ function UI.take_focus()
   if UI.FOCUS_TAB[tab or ""] then S.tab = UI.FOCUS_TAB[tab] end
 end
 r.SetExtState("TS_DrumToolbox", "running", "1", false)
-r.atexit(function() r.SetExtState("TS_DrumToolbox", "running", "0", false) end)
+r.SetExtState("TS_DrumToolbox", "hidden", "0", false)
+r.DeleteExtState("TS_DrumToolbox", "toggle", false)
+
+-- Hidden: TS_DrumToolbox_Toggle hides the window and brings it back; the
+-- script keeps running meanwhile (detection, the view, everything). Its
+-- toolbar button lights while the window shows.
+UI.hidden = false
+local function toggle_btn(on)
+  local sc, c = r.GetExtState("TS_DrumToolbox", "toggle_cmd"):match("^(%-?%d+):(%d+)$")
+  if sc then
+    r.SetToggleCommandState(tonumber(sc), tonumber(c), on and 1 or 0)
+    r.RefreshToolbar2(tonumber(sc), tonumber(c))
+  end
+end
+local function poll_toggle()
+  r.SetExtState("TS_DrumToolbox", "alive", tostring(r.time_precise()), false)
+  if r.GetExtState("TS_DrumToolbox", "toggle") == "1" then
+    r.DeleteExtState("TS_DrumToolbox", "toggle", false)
+    UI.hidden = not UI.hidden
+    r.SetExtState("TS_DrumToolbox", "hidden", UI.hidden and "1" or "0", false)
+    toggle_btn(not UI.hidden)
+  end
+end
+toggle_btn(true)
+r.atexit(function()
+  r.SetExtState("TS_DrumToolbox", "running", "0", false)
+  r.SetExtState("TS_DrumToolbox", "hidden", "0", false)
+  toggle_btn(false)
+end)
 
 local function loop()
+  poll_toggle()
+  if UI.hidden then
+    -- jobs carry on; the context stays alive without drawing anything
+    poll_align()
+    run_detect()
+    run_measure()
+--@pro TS_DT_Pro_Window.lua:13
+    poll_audition()
+    ImGui.GetFrameCount(ctx)
+    r.defer(loop)
+    return
+  end
   UI.take_focus()
   poll_align()
   run_detect()
   run_measure()
---@pro TS_DT_Pro_Window.lua:13
+--@pro TS_DT_Pro_Window.lua:14
   poll_audition()
 
   set_accent(S.tab)

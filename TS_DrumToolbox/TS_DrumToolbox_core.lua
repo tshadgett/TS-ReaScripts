@@ -55,7 +55,7 @@ end
 local r = reaper
 local DT = {}
 
-DT.VERSION   = "1.0.5"
+DT.VERSION   = "1.0.6"
 DT.ED = require("TS_DT_Edition")   -- Standard, or with Pro (DT.ED.PRO)
 DT.NS        = "TS_DrumToolbox"
 DT.PREFIX    = "DT"
@@ -2763,8 +2763,11 @@ function DT.quant_preset_apply(o, id)
   end
 end
 
+-- Quantise's settings: the project's own, else the last ones used (in any
+-- project), else the defaults
 function DT.quant_opts()
   local _, v = r.GetProjExtState(0, "TS_DrumToolbox", "quant")
+  if not v or v == "" then v = r.GetExtState("TS_DrumToolbox", "quant_last") end
   local o = DT.deserialize(v) or {}
   -- options v1 -> v2: the window defaults to 100% (line matching keeps
   -- other subdivisions out)
@@ -2776,7 +2779,19 @@ function DT.quant_opts()
   end
   return o
 end
-function DT.quant_set_opts(o) r.SetProjExtState(0, "TS_DrumToolbox", "quant", ser(o)) end
+function DT.quant_set_opts(o)
+  local v = ser(o)
+  r.SetProjExtState(0, "TS_DrumToolbox", "quant", v)
+  r.SetExtState("TS_DrumToolbox", "quant_last", v, true)
+end
+-- back to the defaults (this project, and the last used); gives them
+function DT.quant_reset()
+  r.SetProjExtState(0, "TS_DrumToolbox", "quant", "")
+  r.DeleteExtState("TS_DrumToolbox", "quant_last", true)
+  local o = DT.quant_opts()
+  DT.quant_set_opts(o)
+  return o
+end
 
 -- which kind of drum a kit entry is, for "from"
 function DT.quant_kind(e)
@@ -2819,22 +2834,195 @@ function DT.quant_over()
 end
 function DT.quant_set_over(over) r.SetProjExtState(0, "TS_DrumToolbox", "quant_over", next(over) and ser(over) or "") end
 
+-- Where each point's cut can go without splitting an attack, from the
+-- audio of every kit mic. A hit is detected on its own drum's mic; another
+-- mic can hear it sooner - Align moves mics to line up a drum, which can put
+-- another drum's bleed ahead of that drum's own mic (a kick on the snare
+-- bottom 5 ms before the kick mic), and a room or overhead rises slowly. A
+-- cut placed only from the hit then lands in an attack under way: a flam.
+-- So each cut is tried from pre_ms before the hit, earlier by 0.5 ms at a
+-- time (at most ONSET_LOOK more, never into the hit before), until no mic
+-- rises inside the crossfade: its loudest there (cut .. cut + crossfade +
+-- 0.5 ms) within ONSET_RISE dB of its usual level just before (the median of
+-- cut-20 .. cut-4 ms); failing that the first within ONSET_MAX. If none,
+-- the point is marked p.noclean (dB, the least rise found): in Cut it stays
+-- where it was played (a crossfade there would double an attack); Stretch,
+-- with no crossfade, still moves it.
+-- Read with take accessors (track accessors can stall REAPER), 48 kHz mono,
+-- 0.5 ms columns, one read per mic per point; remembered until the kit's
+-- items change. p.early: how much earlier than pre_ms the cut went.
+DT.ONSET_RISE = 6            -- dB a mic may rise in the crossfade over its level just before
+DT.ONSET_MAX = 8             -- failing that, at most this (a doubled attack starts to show at 10)
+DT.ONSET_FLOOR = -54         -- dBFS: quieter than this doesn't count
+DT.ONSET_LOOK = 0.040        -- how much earlier than pre_ms a cut may go
+local onset_cache, onset_psc = {}, nil
+local COLW = 0.0005
+-- 0.5 ms peak columns (dBFS) of a mic from t0 to t1 (project time), across
+-- however many of its items cover that (slices, crossfades: the louder)
+local function mic_cols(tks, accs, t0, t1)
+  local SR, w = 48000, 24
+  local nc = math.floor((t1 - t0) / COLW)
+  if nc < 2 then return nil end
+  local lin, any = {}, false
+  for c = 1, nc do lin[c] = 0 end
+  for _, tk in ipairs(tks) do
+    local a, b = math.max(t0, tk.pos), math.min(t1, tk.pos + tk.len)
+    if b > a then
+      local c0 = math.floor((a - t0) / COLW)                  -- first column (0-based)
+      local c1 = math.min(nc, math.ceil((b - t0) / COLW))
+      local n = (c1 - c0) * w
+      if n > 0 then
+        if accs[tk.take] == nil then accs[tk.take] = r.CreateTakeAudioAccessor(tk.take) or false end
+        local acc = accs[tk.take]
+        if acc then
+          local buf = r.new_array(n)
+          buf.clear()
+          if (r.GetAudioAccessorSamples(acc, SR, 1, t0 + c0 * COLW - tk.pos, n, buf) or 0) > 0 then
+            any = true
+            for c = 0, c1 - c0 - 1 do
+              local x = lin[c0 + c + 1]
+              for i = c * w + 1, (c + 1) * w do local v = buf[i] or 0; if v < 0 then v = -v end; if v > x then x = v end end
+              lin[c0 + c + 1] = x
+            end
+          end
+        end
+      end
+    end
+  end
+  if not any then return nil end
+  local cols = {}
+  for c = 1, nc do cols[c] = 20 * math.log(math.max(lin[c], 1e-7), 10) end
+  return cols
+end
+-- how far (dB) a mic rises inside the crossfade of a cut at column ci
+local function rise_at(cols, ci, nx)
+  local at = -140
+  for k = ci, math.min(#cols, ci + nx) do if cols[k] > at then at = cols[k] end end
+  if at < DT.ONSET_FLOOR then return -140 end
+  local pre = {}
+  for k = math.max(1, ci - 40), math.max(1, ci - 8) do pre[#pre + 1] = cols[k] end
+  table.sort(pre)
+  local med = pre[#pre // 2 + 1] or -140
+  return at - med
+end
+function DT.quant_onsets(kit, pts, o)
+  if not r.CreateTakeAudioAccessor or #pts == 0 then return end
+  local mics, sig = {}, {}
+  for _, tr in ipairs(DT.quant_tracks(kit)) do
+    local l = {}
+    for _, tk in ipairs(DT.track_takes(tr)) do
+      if not r.TakeIsMIDI(tk.take) then
+        l[#l + 1] = tk
+        sig[#sig + 1] = string.format("%.5f/%.5f/%.5f/%.4f/%d", tk.pos, tk.len, tk.offs, tk.rate, #(tk.sm or {}))
+      end
+    end
+    if #l > 0 then mics[#mics + 1] = l end
+  end
+  -- what's remembered holds while the kit's items stay as they are
+  sig = table.concat(sig, ";")
+  if sig ~= onset_psc then onset_cache, onset_psc = {}, sig end
+  local accs = {}
+  local xf = o.xfade_ms / 1000
+  local nx = math.ceil((xf + 0.0005) / COLW)
+  for i, p in ipairs(pts) do
+    local prev = i > 1 and pts[i - 1].hit or -math.huge
+    local c0 = p.cut                                     -- pre_ms before the earliest hit
+    local lo = math.max(c0 - DT.ONSET_LOOK, prev + DT.QUANT_REACH_GUARD)
+    local key = string.format("%.5f|%.5f|%.4f", p.first, c0, xf)
+    local best = onset_cache[key]
+    if best == nil then
+      best = false
+      if c0 > lo then
+        local t0 = lo - 0.021
+        local t1 = c0 + xf + 0.002
+        local all = {}
+        for _, tks in ipairs(mics) do
+          local cols = mic_cols(tks, accs, t0, t1)
+          if cols then all[#all + 1] = cols end
+        end
+        if #all > 0 then
+          local fewest, fewest_c, ok_c
+          local c = c0
+          while c >= lo - 1e-9 do
+            local ci = math.floor((c - t0) / COLW + 0.5) + 1
+            local worst = -140
+            for _, cols in ipairs(all) do
+              local rr = rise_at(cols, ci, nx)
+              if rr > worst then worst = rr end
+            end
+            if worst <= DT.ONSET_RISE then best = c; break end
+            if not ok_c and worst <= DT.ONSET_MAX then ok_c = c end
+            if not fewest or worst < fewest then fewest, fewest_c = worst, c end
+            c = c - COLW
+          end
+          if not best and ok_c then best = ok_c end
+          if not best then best = fewest_c or false; onset_cache[key .. "!"] = fewest end
+        end
+      end
+      onset_cache[key] = best
+    end
+    -- no clean place within reach: the least risen, and how much (dB)
+    p.noclean = onset_cache[key .. "!"]
+    if best and best < p.cut - 1e-9 then p.early = p.cut - best; p.cut = best end
+  end
+  for _, a in pairs(accs) do if a then r.DestroyAudioAccessor(a) end end
+end
+
+-- Which drum sets a point's timing when several hit together (within
+-- merge_ms): the kick or snare, then a tom, a hi-hat or cymbal last - a
+-- hi-hat detected a few ms off the snare doesn't move the kit to itself.
+DT.QUANT_RANK = { kick = 1, snare = 1, toms = 2, other = 3, hat = 4 }
+
 function DT.quant_points(kit, o, from, to, over)
-  local hits = {}
+  local hits, every = {}, {}
+  local merge = o.merge_ms / 1000
   for _, e in ipairs(kit) do
-    if e.role == "drum" and e.hitlist and o.from[DT.quant_kind(e)] then
+    if e.role == "drum" and e.hitlist then
+      local kind = DT.quant_kind(e)
+      local take = o.from[kind]
       for _, h in ipairs(e.hitlist) do
-        if (h.locked or (h.c or 1) >= 0.6) and (not from or (h.proj >= from and h.proj <= to)) then
-          hits[#hits + 1] = { proj = h.proj, name = e.name }
+        if not from or (h.proj >= from - merge and h.proj <= to + merge) then
+          -- every drum's every hit: no slice may start inside one's attack
+          every[#every + 1] = h.proj
+          if take and (h.locked or (h.c or 1) >= 0.6) and (not from or (h.proj >= from and h.proj <= to)) then
+            hits[#hits + 1] = { proj = h.proj, name = e.name, rank = DT.QUANT_RANK[kind] or 3 }
+          end
         end
       end
     end
   end
   table.sort(hits, function(a, b) return a.proj < b.proj end)
+  table.sort(every)
+  -- hits together (within merge_ms of the first) make one point: its
+  -- timing from the best-ranked drum among them (the earliest of those);
+  -- its cut before the earliest hit of any drum near it
+  local groups = {}
+  do
+    local i = 1
+    while i <= #hits do
+      local g = { hits[i] }
+      local j = i + 1
+      while j <= #hits and hits[j].proj - hits[i].proj <= merge do g[#g + 1] = hits[j]; j = j + 1 end
+      groups[#groups + 1] = g
+      i = j
+    end
+  end
   local step = DT.quant_step(o)
-  local pts, last = {}, nil
-  for _, h in ipairs(hits) do
-    if not last or h.proj - last > o.merge_ms / 1000 then
+  local pts = {}
+  local ei = 1
+  local prev_hit = -math.huge
+  for _, g in ipairs(groups) do
+    local h = g[1]
+    for k = 2, #g do if g[k].rank < h.rank then h = g[k] end end
+    local first = g[1].proj
+    while ei <= #every and every[ei] < first - merge do ei = ei + 1 end
+    local k = ei
+    while k <= #every and every[k] < first do
+      if every[k] > prev_hit + merge then first = every[k]; break end
+      k = k + 1
+    end
+    prev_hit = h.proj
+    do
       local q = r.TimeMap2_timeToQN(0, h.proj)
       local g = math.floor(q / step + 0.5) * step
       local gt = r.TimeMap2_QNToTime(0, g)
@@ -2850,12 +3038,14 @@ function DT.quant_points(kit, o, from, to, over)
         if ov.stay then moves, move = false, 0
         elseif ov.target then moves, move = true, ov.target - h.proj end
       end
-      pts[#pts + 1] = { hit = h.proj, cut = h.proj - o.pre_ms / 1000, target = h.proj + move, move = move,
+      pts[#pts + 1] = { hit = h.proj, first = first, cut = first - o.pre_ms / 1000, target = h.proj + move, move = move,
                         dev = h.proj - gt, frac = frac, moves = moves, other = other, manual = manual, name = h.name,
                         q = q, gt = gt }
-      last = h.proj
     end
   end
+  -- where the sound really starts on each mic (Align may have moved a mic
+  -- ahead of the drum's own): the cut goes before the earliest
+  if o.method == "cut" or o.method == "stretch" then DT.quant_onsets(kit, pts, o) end
   -- Pocket: a band that pushes a chorus or lays back in a verse does it on
   -- purpose. Each hit's target is its grid line plus the median push/drag
   -- (p.pocket) of the on-grid hits within pocket_bars bars either side, so
@@ -2881,6 +3071,13 @@ function DT.quant_points(kit, o, from, to, over)
         p.move = (p.gt + pk - p.hit) * o.strength / 100
         p.target = p.hit + p.move
       end
+    end
+  end
+  -- Cut: no clean place to cut (every spot within reach is in an attack on
+  -- some mic): the point stays where it was played rather than flam
+  if o.method ~= "stretch" then
+    for _, p in ipairs(pts) do
+      if p.noclean and p.moves and not p.manual then p.moves, p.move, p.target, p.stuck = false, 0, p.hit, true end
     end
   end
   -- Keep the order: no cut point may land on, or too close to, its
@@ -2916,7 +3113,8 @@ function DT.quant_points(kit, o, from, to, over)
       local changed = false
       for i = 2, #pts do
         local a, b = pts[i - 1], pts[i]
-        local src, dst = b.hit - a.hit, b.target - a.target
+        local src = b.cut - a.hit
+        local dst = src + b.move - a.move
         if (a.moves or b.moves) and src > 0 and math.abs(dst / src - 1) > lim + 1e-9 then
           local pick
           if a.moves and b.moves then pick = (b.frac >= a.frac) and b or a else pick = a.moves and a or b end
@@ -3127,6 +3325,12 @@ function DT.quant_stretch(tracks, pts, o)
         else
           local want = {}
           for _, p in ipairs(in_item) do
+            -- the cut and the hit both pinned: the attack between them moves
+            -- whole, never stretched; the stretch is in the ring after it
+            local c = p.cut or p.hit
+            if p.hit - c > 0.001 and c - tk.pos > 0.001 then
+              want[#want + 1] = { src = item_to_src(tk, c - tk.pos), pos = c + p.move - tk.pos }
+            end
             want[#want + 1] = { src = item_to_src(tk, p.hit - tk.pos), pos = p.target - tk.pos }
           end
           -- markers already at those places go first (a second Quantise)
