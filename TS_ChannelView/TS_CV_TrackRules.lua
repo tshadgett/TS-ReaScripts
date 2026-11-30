@@ -43,7 +43,7 @@ local TR = {}
 
 local SECT, KEY = "TS_ChannelView", "track_rules"
 local STAMP = "P_EXT:TS_CV_RULECOL"
-TR.SUM_NAME = "SUM"         -- Console setup's summing track
+TR.SUM_NAME = "SUM"         -- Desk & Tape's summing track
 
 -- ---------------------------------------------------------------------
 -- settings

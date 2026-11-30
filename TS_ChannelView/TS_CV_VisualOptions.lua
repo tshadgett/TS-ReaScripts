@@ -1440,7 +1440,7 @@ local function page_rules(ctx)
     ImGui.SetNextItemWidth(ctx, 120)
     local lch, lv = ImGui.InputTextWithHint(ctx, "##vo_rlast", "a track's name", r.last or "")
     if lch then r.last = lv:match("^%s*(.-)%s*$"); dirty = true end
-    tip(ctx, "Tracks ChannelView adds at the end go before it.\nSUM is Console setup's summing track.")
+    tip(ctx, "Tracks ChannelView adds at the end go before it.\nSUM is Desk & Tape's summing track.")
 
     section(ctx, "Spacers")
     box("Before each folder##vo_rsp1", "sp_folder")

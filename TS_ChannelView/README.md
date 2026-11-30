@@ -32,7 +32,7 @@ plugin pictures on action bars, VU meters and visualisers, more than one layout 
 switching between them, the offer of a canvas for a new plugin, Show when
 rules and virtual controls, the TS_CV Trimmer, the gain-reduction trace,
 the patch bay (in the mixer and the TCP window), comparing two plugins,
-Console setup, Collisions and (Windows) a plugin's own window in its panel
+Desk & Tape, Collisions and (Windows) a plugin's own window in its panel
 and ChannelView Strip.
 
 Without Pro, everything else works as described, and a layout made with Pro
@@ -187,10 +187,14 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
   with a header); the panel shows its controls meanwhile, and its
   plugin-window button brings the plugin back.
 - **One place at a time.** A plugin's window shows in one of ChannelView,
-  the rack and the TCP window: the last one you showed it in. The others
-  show its controls, and their plugin-window button brings it there.
+  its popped-out panels, the rack and the TCP window: the last one you
+  showed it in. The others show its controls, and their plugin-window
+  button brings it there.
   ChannelView Strip (below) comes first: while it shows a plugin, the
   others show that plugin's controls.
+- **A JSFX without an interface of its own** (only REAPER's sliders)
+  shows its controls: there's no plugin-window button for it, and Float
+  opens REAPER's window.
 - Plugins you've just left stay open, hidden, for two minutes (the 8 most
   recent), so going back to a track is instant.
 
@@ -393,7 +397,7 @@ full height in their band.
 **The rail** at the start of the open row, before its panels, keeps its
 place while the row scrolls: **Probes**, **Trimmer** and **MIDI learn**
 (which slides the MIDI learn bar down over the top of the overview), then
-which panels the open row shows (Console setup when there's no console
+which panels the open row shows (Desk & Tape when there's no console
 yet; DrumToolbox only on a drum's tracks), each in its own colour, lit
 while on. Right-click the rail or the chain's glyphs to choose which show.
 
@@ -650,7 +654,7 @@ so its probes are the new ones.
   and a sidechain send into a two-channel track passes no audio. Right-click
   a send to switch it between direct and sidechain, or remove it.
 * A **header bar**: on the left the **☰** menu (*View*, *Layouts*, *Web
-  companion*, *Console setup…*, *DrumToolbox…*, *Options…*, *Dock* and
+  companion*, *Desk & Tape…*, *DrumToolbox…*, *Options…*, *Dock* and
   *Run when REAPER starts*) and the view toggle, then
   the **MIDI learn** and **Probes** buttons; the track's colour chip, number
   and name **centred**; and on the right **OS**, the FX chain button and the
@@ -975,57 +979,93 @@ plugin, the pre probe and the modulators; with one there, it's the menu.
   it, and its VU meters read the Trimmer's own meters, 0 VU and ceiling.
   The Standard layout stays the Trimmer's own panel.
 
-## Console setup (Pro)
+## Desk & Tape (Pro)
 
-**☰ ▸ Console setup…** (or the *TS_ChannelView_ConsoleSetup* action)
-sets up a console plugin you own across the session and keeps it in step:
-**Slate VCC**, **Waves NLS**, **Sonimus** (its A, N, S and T consoles as
-types), **The Analog Molecule Deluxe with The Hot Summer Plus**, and **The
-Analog Molecule with The Hot Summer**. Consoles that aren't installed are
-listed greyed out.
+**☰ ▸ Desk & Tape…** (or the *TS_ChannelView_ConsoleSetup* action) sets
+up a console plugin and tape machines you own across the session and
+keeps them in step. Gain staging sits at the top; below it, a **Desk** tab
+for the console and a **Tape** tab for the machines. Each has its own
+**Apply** (*Not applied* says something's waiting); closing the window
+drops what wasn't applied.
+
+**Gain staging.** Each track is brought to the level of whatever comes
+first on it, the console or a tape machine (the *First stage* column says
+which): *Into the first stage* for the session (RMS, and drums by peak),
+and a *Gain Target* of its own for any bus or track. *Gain on* is where
+the gain goes: **Item volume** (every item on the track by the same
+amount, so their balance stays), the **console's input gain** (item
+volume when a machine comes first), or the **Trimmer**. **Apply ▾** stages
+the whole session, the selected tracks, the track in channel view or a
+folder; *Only tracks not staged yet* leaves the rest as they are. ⟳ on a
+row stages that track, *Stage bus* a bus's channels. A track with
+Melodyne first is left alone: render it first.
+
+**Desk.** Consoles: **Slate VCC**, **Waves NLS**, **Sonimus** (its A, N, S
+and T consoles as types), **The Analog Molecule Deluxe with The Hot Summer
+Plus**, and **The Analog Molecule with The Hot Summer**. Consoles that
+aren't installed are listed greyed out.
 
 - **Who's who.** A top-level folder is a bus, the tracks inside it are its
   channels, a top-level track with audio receives is an FX return. The
   Analog Molecule and The Hot Summer sum on a track named *SUM*, which
   Apply makes.
-- **The window.** Pick the console and the mix's type; each bus can have
-  its own type (its channels follow it) and its own group, numbered 1 to 8
-  on Apply where the console has groups. *Tracks* takes the whole session
-  or the selected buses. The table shows each track's stage, type, in,
-  group, channel number and gain. What you pick waits for **Apply**
-  (*Not applied* says so); closing the window drops it. Apply places the
-  stages, numbers the channels, routes and sets the types. **Check
-  routing** looks again; a row's note says what's missing, with a button to
-  fix it.
+- **The tab.** Pick the console and the mix's type; each bus can have its
+  own type (its channels follow it) and its own group, numbered 1 to 8 on
+  Apply where the console has groups. *Tracks* takes the whole session or
+  the selected buses. The table shows each track's stage, type, in,
+  group, channel number and gain. Apply places the stages, numbers the
+  channels, routes and sets the types. **Check routing** looks again; a
+  row's note says what's missing, with a button to fix it.
 - **Another console, or None.** Applying a different console replaces the
   one that's there, after asking; *None* takes every console plugin out
   of the project, after asking. Leaving The Hot Summer sends its buses back
   to the master.
-- **Gain staging.** Each channel is brought to the console's level: *Level
-  into it* for the session (RMS, and drums by peak), and a *Gain Target* of
-  its own for any bus or channel. *Gain staging point* is where the gain
-  goes: **Item volume** (every item on the track by the same amount, so
-  their balance stays), the **console's input gain**, or the **Trimmer**.
-  ⟳ stages one track, *Stage bus* a bus's channels, *Gain stage all* the
-  lot. A track with Melodyne first is left alone: render it first.
 - **Waves NLS** can go last on each channel (a summing box) or first
   (preamp colour): *Channel stage*.
 - **The Analog Molecule and The Hot Summer** have a row of their own: the
   engine, the crosstalk and The Hot Summer's flavours.
-- **Following the session.** A track added later gets its stage, a track
-  moved to another bus takes that bus's type and group, and with *Hide
-  its plugins* on, the console's plugins stay in their slots and out of
-  channel view's row.
+
+**Tape.** Multitrack style: a machine on every channel, as if each track
+had been recorded to it. Machines: **Softube Tape** and **Dirty Tape**,
+**Waves J37** and **Kramer Master Tape**, **IK Tape Machine 24, 80, 440
+and 99**, **UADx Studer A800**, **Ampex ATR-102** and **Oxide**, and
+**u-he Satin**. Machines that aren't installed are listed greyed out.
+
+- **The mix.** *Machine*, *Position* (before the console's channel stage,
+  or after it), *Speed* and *Tape* where the machine has them, *Noise* and
+  *Wow/flutter* (off by default: each instance wobbles on its own, so
+  tracks would drift apart).
+- **Buses** can follow the mix, take another machine or have *No tape*;
+  their channels follow. **The master** has its own mixdown machine (None
+  to start).
+- **Channels:** *In* and *Drive* of their own.
+- **Drive** pushes a machine harder at the same level: machines that
+  compensate for it themselves do, and ChannelView turns the others'
+  output down by the amount each was measured to rise. **Off** is the
+  machine's bypass (or Thru on UADx), so the latency stays the same.
+
+**Following the session.** A track added later gets its stages, a track
+moved to another bus takes that bus's type, group and machine, and with
+*Hide its plugins* on (each tab has one) the plugins stay in their slots
+and out of channel view's row.
 
 **The console panel.** With *Show on Strip* on, a console panel sits
-before the fader in channel view: the type, **Drive**, *Console in* and
-**A / B** for the whole mix; *This channel* for the track it's showing
-(Sonimus's Fat and its low and high cut, NLS's Mic, the console's noise);
-and a row per bus with its type, in, group, noise and drive. Its title
-follows the bus of the track it's showing, the plugin button opens the
-console's own window, and its outline lights while the console is in. Fold it with
-the button in its header. With The Analog Molecule and The Hot Summer, the
-triangle at its right edge opens The Hot Summer's settings beside it.
+before the fader in channel view. With a console and tape in the project
+it has a **Desk** and a **Tape** tab; folded, its title names both.
+
+- **Desk:** the type, **Drive**, *Console in* and **A / B** for the whole
+  mix; *This channel* for the track it's showing (Sonimus's Fat and its
+  low and high cut, NLS's Mic, the console's noise); and a row per bus
+  with its type, in, group, noise and drive.
+- **Tape:** the mix's machine with **Drive**, *Tape in* and **A / B**;
+  *This channel*'s machine with its in and drive; a row per bus (its
+  machine, in and drive); and the master's machine.
+
+Its title follows the bus of the track it's showing, and its outline
+lights while the console is in. The plugin button opens the console's own
+window, or on the Tape tab the machine's. Fold it with the button in its
+header. With The Analog Molecule and The Hot Summer, the triangle at its
+right edge opens The Hot Summer's settings beside it.
 
 ## DrumToolbox (Pro)
 
@@ -2643,7 +2683,7 @@ A template's own folders are flattened, or kept as a folder inside
 plugin list; the track takes its name) make a return: at the end of the
 project or into a folder you name, numbered, and coloured as an FX return.
 
-**Keep at the end:** a track's name (SUM to start, Console setup's
+**Keep at the end:** a track's name (SUM to start, Desk & Tape's
 summing track). Anything ChannelView adds at the end goes before it.
 
 **Colours,** first match wins: your name rules (*contains* or *is* a
@@ -2748,14 +2788,15 @@ with it, sent from the selected track. They're in the action list as
 | `TS_CV_Switches.lua` | the switch styles for toggles (Pro) |
 | `TS_CV_Light.lua` | the one light and the shadows (Pro) |
 | `TS_CV_VU.lua` | the VU meter a layout can hold (Pro) |
-| `TS_CV_Consoles.lua` | Console setup's consoles: what goes where, gain staging, switching (Pro) |
-| `TS_CV_ConsoleSetup.lua` | the Console setup window (Pro) |
+| `TS_CV_Consoles.lua` | Desk & Tape's consoles: what goes where, gain staging, switching (Pro) |
+| `TS_CV_ConsoleSetup.lua` | the Desk & Tape window (Pro) |
+| `TS_CV_Tape.lua` | Desk & Tape's tape machines: what each one has, placing, drive, switching (Pro) |
 | `TS_CV_ConsoleDrawer.lua` | the console panel in channel view (Pro) |
 | `TS_CV_ConsoleState.lua` | reading and writing a Sonimus console's saved state (Pro) |
 | `TS_CV_DrumPanel.lua` | DrumToolbox Pro's drum panel in channel view (Pro) |
 | `TS_CV_Collisions.lua` | Collisions: the marks on the track buttons (Pro) |
 | `TS_CV_Mask.lua` | the masking model Collisions uses (Track Analyser's TS_TA_Mask) (Pro) |
-| `TS_ChannelView_ConsoleSetup.lua` | the action that opens Console setup (Pro) |
+| `TS_ChannelView_ConsoleSetup.lua` | the action that opens Desk & Tape (Pro) |
 | `TS_CV_KnobParts.lua` | knobs drawn from parts, for the recipes and your own looks |
 | `TS_CV_KnobEditor.lua` | the *Knob look* window (Pro) |
 | `TS_CV_Recipes.lua` | your knob recipes (Pro) |
@@ -2969,7 +3010,7 @@ script into the action list.
   *Swap the ends*, *Whole range* from a macro; *Depth*, *Invert*,
   *Bipolar* from a modulator; and *Unlink*. Hold a macro or a modulator to
   link, rename or remove it. Colours and lanes are set on the desktop.
-- **Console:** with a console set up in the project (Console setup), its
+- **Console:** with a console set up in the project (Desk & Tape), its
   panel sits left of the fader strip, folded until you open it, as on the
   desktop (outlined while the console is in): the mix's type, Drive, *Console in*, A / B (hold it to hear the
   mix without the console), this channel's own switches, and a row for

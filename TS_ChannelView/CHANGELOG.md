@@ -1,5 +1,35 @@
 # ChannelView — changelog
 
+## 4.11.0 — Desk & Tape
+
+### ChannelView Pro
+
+- **Console setup is now Desk & Tape,** with tape machines beside the
+  console. A **Tape** tab sets up a machine on every channel, multitrack
+  style: Softube Tape and Dirty Tape, Waves J37 and Kramer Master Tape, IK
+  Tape Machine 24, 80, 440 and 99, UADx Studer A800, Ampex ATR-102 and
+  Oxide, and u-he Satin. Before or after the console's channel stage;
+  speed, tape, noise and wow/flutter where the machine has them; a bus's
+  own machine or none; a mixdown machine on the master; In and Drive per
+  channel. Drive is compensated for each machine as measured, and off is
+  its bypass, so latency stays the same.
+- **Gain staging** sits above both tabs and aims at whichever stage comes
+  first on each track. Its **Apply ▾** stages the whole session, the
+  selected tracks, the track in channel view or a folder, and can leave
+  tracks already staged. The Desk and Tape tabs each have their own
+  Apply.
+- **The console panel** has Desk and Tape tabs when the project has both:
+  the mix's machine with Drive, Tape in and A / B, this channel's machine,
+  a row per bus and the master's machine. Folded, its title names the
+  tape too; on the Tape tab its plugin button opens the machine's window.
+- **ReaEQ and Cockos' other plugins, and JSFX with their own interface,**
+  show in their panel (with TS_FXFrame 1.0.2); before, they opened as
+  REAPER's window instead. A JSFX with only sliders shows its controls,
+  and Float opens REAPER's window for it.
+- **Popped-out panels share a plugin's window** with ChannelView as the
+  rack and the TCP window do: the last place you showed it has it, the
+  others show its controls. A pop-out just opened takes it.
+
 ## 4.10.0 — ChannelView Strip
 
 ### ChannelView Pro

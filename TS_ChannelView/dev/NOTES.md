@@ -1468,6 +1468,47 @@ picker uses an optgroup per group.
   hidden while its owner is a frame's hidden window. PW uses OpenEmbedded
   when it's there, else Open.
 
+## Desk & Tape (4.11.0)
+
+- **TS_CV_Tape.lua (Pro):** TA.LIST, one description per machine: its
+  plugin name, speed/tape/noise/wow-flutter parameters and labels, drive
+  (`amount` for a 0..10 control; `comp` = the output ChannelView lowers,
+  `per` dB of output per dB of drive, measured on the rig), off (bypass,
+  or Path Select Thru on UADx), drive's `base` (its value at 0 dB of
+  drive: A800 Input 0, Kramer Record -6), `gain` (measured at -18 dBFS). ToneBoosters ReelBus left out (its Master
+  drive does nothing in Recorder mode). Measurements:
+  claude/ts-tape-plan.md in the project, the rig's renders/tape_measure*.
+- **Settings:** project ext `tape_*` (the mix), `tape_m_*` (the master);
+  track P_EXT `TS_CV_tape_*` (a bus's machine or "none", a channel's
+  drive and in). TA.resolve(track) gives the machine and settings a track
+  has (its bus's, else the mix's); TA.resolve_master for the master.
+- **Placing:** TA.pos_for gives the slot (before or after the console's
+  channel stage); TA.console_slot stops the console and the machine
+  trading places (CO.place calls it). TA.apply plans and places with
+  CO.later re-settling the chain; TA.keep_in_place / TA.follow as CD's.
+- **Gain staging:** TA.first_stage says which comes first; CO.target_for
+  uses the machine's target when it's first. "Console's input gain" with
+  a machine first falls back to item volume. KEY_STAGED
+  (`P_EXT:TS_CV_con_staged`) marks staged tracks for *Only tracks not
+  staged yet*.
+- **Window:** tabs `Desk##con_t1` / `Tape##con_t2` (ExtState con_tab);
+  console_pending / tape_pending feed each bar's *Not applied*. The panel
+  (TS_CV_ConsoleDrawer): tab_strip draws two half-width tabs (ExtState
+  con_panel_tab); tape_view(c) and the float button follow the tab.
+- **TS_FXFrame 1.0.2:** the editor in REAPER's panel is the host wrapper
+  (third-party), else `jsfx_gfx` (a JSFX's @gfx), else the largest
+  `#32770` (Cockos' own). A JSFX with none after 300 ms is given up, its
+  hidden window closed, its GUID remembered: TS_FXFrame_NoEditor(guid).
+  PW.has_editor hides the plugin-window button and menu for it;
+  toggle_float leaves it to REAPER's window.
+- **Pop-outs (PW):** owner[guid] = the PW.HOST that has the plugin among
+  this script's windows, seen[guid][host] = the frame its panel was last
+  drawn there. A panel not drawn there the frame before takes it;
+  otherwise the owner keeps it while still drawn (in_sibling,
+  sibling_has). toggle_here moves it.
+- **Linux (not shipped):** frame_swell.cpp in the same source tree; see
+  claude/ts-fxframe-linux.md in the project.
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

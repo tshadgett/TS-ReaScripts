@@ -2307,7 +2307,8 @@ local function panel_menu()
     ImGui.SetTooltip(ctx, "A copy of this panel, floating or docked.\nOr drag its header out of ChannelView.")
   end
   -- the plugin's own window in its panel (Pro, the TS_FXFrame extension)
-  if P.PW and P.PW.ok() and not (fx.container_panel or fx.is_container) and ImGui.BeginMenu(ctx, "Its own window") then
+  local own_ok = P.PW and P.PW.ok() and not (fx.container_panel or fx.is_container) and P.PW.has_editor(fx)
+  if own_ok and ImGui.BeginMenu(ctx, "Its own window") then
     local own = env.layout_for(fx)
     if ImGui.MenuItem(ctx, "In this panel", nil, P.PW.wanted(fx, own) or false) then P.PW.toggle_here(app.track, fx, own) end
     local def = own ~= nil and own.own_gui == true

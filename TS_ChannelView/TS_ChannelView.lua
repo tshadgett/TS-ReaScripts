@@ -1,10 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.10.0
+-- @version 4.11.0
 -- @changelog
---  Moves with ChannelView Pro 4.10.0 (ChannelView Strip: the selected
---  track's channel strip, its own window, in a dockable window of its
---  own; Windows). See the CHANGELOG.
+--  Moves with ChannelView Pro 4.11.0 (Desk & Tape: tape machines beside
+--  the console). See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
@@ -1269,7 +1268,7 @@ local function menu_bar()
       ImGui.EndMenu(ctx)
     end
     ImGui.Separator(ctx)
-    if ED.PRO and ED.module("TS_CV_ConsoleSetup") and ImGui.MenuItem(ctx, "Console setup\u{2026}") then
+    if ED.PRO and ED.module("TS_CV_ConsoleSetup") and ImGui.MenuItem(ctx, "Desk & Tape\u{2026}") then
       ED.module("TS_CV_ConsoleSetup").show()
     end
     -- DrumToolbox, when it's installed (ticked while it's open)
@@ -3123,7 +3122,7 @@ local function frame()
   KE.draw(ctx)
   -- View > Options
   app.VO.draw(ctx, app.vo_tab)
-  -- View > Console setup (Pro)
+  -- View > Desk & Tape (Pro)
   ED.module("TS_CV_ConsoleSetup", ED.stub()).draw(ctx)
   -- the grid editor (Edit layout...), and the menu of a control
   -- right-clicked in it

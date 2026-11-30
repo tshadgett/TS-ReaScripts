@@ -5111,7 +5111,7 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
   -- the header wherever that can be
   local pw_on = false
   if P.PW and P.PW.ok() and P.PW.HOST and not P.PREVIEW and not P.TILE
-     and not fx.is_container and not fx.container_panel then
+     and not fx.is_container and not fx.container_panel and P.PW.has_editor(fx) then
     pw_on = not collapsed and P.PW.showing(track, fx, own)
     req.pw = { on = pw_on, popped = P.PW.popped(track, fx), strip = P.PW.in_strip and P.PW.in_strip(fx) }
     if pw_on then meter, canvas = nil, nil end
