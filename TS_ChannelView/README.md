@@ -32,7 +32,7 @@ plugin pictures on action bars, VU meters and visualisers, more than one layout 
 switching between them, the offer of a canvas for a new plugin, Show when
 rules and virtual controls, the TS_CV Trimmer, the gain-reduction trace,
 the patch bay (in the mixer and the TCP window), comparing two plugins,
-Desk & Tape, Collisions and (Windows) a plugin's own window in its panel
+Desk & Tape, Collisions and (Windows and Linux) a plugin's own window in its panel
 and ChannelView Strip.
 
 Without Pro, everything else works as described, and a layout made with Pro
@@ -163,12 +163,12 @@ next to the MIDI editor.
 - They're ChannelView's own windows, so they show while ChannelView runs
   (not from the rack).
 
-## A plugin's own window in its panel (Pro, Windows)
+## A plugin's own window in its panel (Pro, Windows and Linux)
 
 A panel can show the plugin's own interface instead of ChannelView's
 controls: the plugin's window sits in the panel, in ChannelView's row, a
 popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame** extension
-(see *Installing*); Windows only for now.
+(see *Installing*); Windows and Linux for now.
 
 - **Switch it** with the panel's plugin-window button (in its header):
   its own window, or its controls. Or right-click ▸ *Its own window* ▸
@@ -200,7 +200,13 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
 
 **Known limits**
 
-- Windows only (64-bit). On macOS and Linux, panels show their controls.
+- Windows (64-bit) and Linux (x86_64; tried on Ubuntu 24.04, X11 and
+  Wayland). On macOS, panels show their controls.
+- On Linux, Cockos' own plugins (ReaEQ and the like) and JSFX interfaces
+  sit in a window of their own over the panel: it hides while
+  ChannelView's window is being moved, and can flicker as it opens. Other
+  plugins are part of ChannelView's window, as on Windows. The horizontal
+  wheel over a plugin stays with the plugin.
 - No ChannelView macros or modulation drawn over a plugin's window, and
   ChannelView's tooltips go under it. A menu over a plugin hides it while
   the menu is open.
@@ -3046,7 +3052,7 @@ on a button in its header until then) and runs without Pro meanwhile; the
 Rack and the web companion say so and don't start. For the tablet page,
 see *On a tablet* above.
 
-**TS_FXFrame** (Pro, Windows), for a plugin's own window in its panel and
+**TS_FXFrame** (Pro, Windows and Linux), for a plugin's own window in its panel and
 ChannelView Strip: in
 the same Pro repository, Browse packages ▸ *TS_FXFrame* ▸ Install, then
 restart REAPER (an extension loads as REAPER starts). Without it, panels

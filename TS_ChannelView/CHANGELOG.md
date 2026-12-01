@@ -1,5 +1,16 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.1.0 — plugin windows on Linux
+
+### ChannelView Pro
+
+- **A plugin's own window in its panel on Linux** (x86_64, with TS_FXFrame
+  1.1.0; tried on Ubuntu 24.04, X11 and Wayland). Third-party plugins are
+  part of ChannelView's window, as on Windows; Cockos' own plugins and
+  JSFX interfaces sit in a window of their own over the panel, hidden
+  while ChannelView's window is being moved. Float, docking and scrolling
+  in the panel as on Windows. No ChannelView update needed.
+
 ## 4.11.0 — Desk & Tape
 
 ### ChannelView Pro

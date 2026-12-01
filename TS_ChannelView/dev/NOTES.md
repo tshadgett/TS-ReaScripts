@@ -1506,8 +1506,17 @@ picker uses an optgroup per group.
   drawn there. A panel not drawn there the frame before takes it;
   otherwise the owner keeps it while still drawn (in_sibling,
   sibling_has). toggle_here moves it.
-- **Linux (not shipped):** frame_swell.cpp in the same source tree; see
-  claude/ts-fxframe-linux.md in the project.
+- **Linux (TS_FXFrame 1.1.0):** frame_swell.cpp in the same source tree
+  (the frame API on SWELL). An X11 plugin's host (`__swell_xbridgewndclass`)
+  goes into a SWELL child of the ReaImGui window: its X window shows above
+  ReaImGui's OpenGL drawing and moves with it; scrolled, the plugin's own X
+  window is moved inside SWELL's cut-down bridge window (Xlib via dlsym).
+  SWELL-drawn editors (Cockos', `jsfx_gfx`) go into a borderless top-level
+  frame owned by the window, restacked through GDK, hidden while the window
+  moves. EnumWindows finds nothing in REAPER's SWELL: FindWindowEx and
+  GetWindow walks. Built with old glibc symbol versions (glibc_compat.h,
+  no atoi or stat) so it loads on older distributions. ChannelView itself
+  needs nothing: PW.ok() only checks the API.
 
 ## Upkeep, by one window (TS_CV_Upkeep)
 
