@@ -1,5 +1,15 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.0 — plugin windows on macOS
+
+### ChannelView Pro
+
+- **A plugin's own window in its panel on macOS** (macOS 11 or later,
+  Apple silicon and Intel, with TS_FXFrame 1.2.0). Every plugin is part of
+  ChannelView's window, as on Windows: it moves with the window and is cut
+  to its panel. Float, docking and scrolling in the panel as on Windows.
+  No ChannelView update needed.
+
 ## TS_FXFrame 1.1.0 — plugin windows on Linux
 
 ### ChannelView Pro

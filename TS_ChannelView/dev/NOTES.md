@@ -1517,6 +1517,13 @@ picker uses an optgroup per group.
   GetWindow walks. Built with old glibc symbol versions (glibc_compat.h,
   no atoi or stat) so it loads on older distributions. ChannelView itself
   needs nothing: PW.ok() only checks the API.
+- **macOS (TS_FXFrame 1.2.0):** the same frame_swell.cpp as Objective-C++
+  (built on a Mac: clang++, universal, macOS 11+). Every embedded plugin
+  goes into a SWELL child view of ReaImGui's view (no class of its own:
+  found by title over [NSApp windows]' content views), clipped to its
+  bounds; no restacking or X11 shifting. GetWindowRect counts up from the
+  screen's bottom on macOS, so heights are taken as absolute values (rh()).
+  Cockos editors get REAPER's window colour (COLOR_3DFACE) behind them.
 
 ## Upkeep, by one window (TS_CV_Upkeep)
 
