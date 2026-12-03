@@ -1,5 +1,12 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.1 — macOS Retina fix
+
+### ChannelView Pro
+
+- On a Mac with a Retina screen, a plugin's own window in its panel is
+  placed and sized right (it came out at twice the scale, off its panel).
+
 ## TS_FXFrame 1.2.0 — plugin windows on macOS
 
 ### ChannelView Pro
