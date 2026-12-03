@@ -1,5 +1,12 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.2 — macOS close button
+
+### ChannelView Pro
+
+- On a Mac, a plugin floated in a window of its own closes from the
+  window's close button (before, only ChannelView's Float button closed it).
+
 ## TS_FXFrame 1.2.1 — macOS Retina fix
 
 ### ChannelView Pro
