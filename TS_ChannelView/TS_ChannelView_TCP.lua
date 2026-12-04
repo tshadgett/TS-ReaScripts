@@ -1226,12 +1226,19 @@ end
 -- drag gives the rows more or less of the window, the overview the rest.
 -- With the docker widened for the overview, OVW.follow keeps the
 -- overview's width when it's let go, BAY.settle the rows'. Without (the
--- window floating, or its docker not found), the overview has a share of
--- the window, kept.
+-- window floating, or its docker not found), the rows keep their width
+-- and the overview has the rest: widening the window widens the overview.
 OVW.ROWS_MIN = 120      -- REAPER's pixels
-OVW.share = math.max(0.1, math.min(0.9, tonumber(ext_get("ov_share", "0.65")) or 0.65))
+OVW.rows_px = tonumber(ext_get("ov_rows_w", ""))   -- REAPER's pixels; nil: a third of the window
+function OVW.rows_clamp(rows, room)
+  local s, ov = OVW.s or 1, OVW.ov()
+  local lo = OVW.ROWS_MIN * s
+  return math.max(lo, math.min(math.max(lo, room - (ov and ov.W_MIN or 0) * s), rows))
+end
 function OVW.share_w(ww, bw)
-  return math.floor(math.max(0, ww - bw) * OVW.share)
+  local room, s = math.max(0, ww - bw), OVW.s or 1
+  if not OVW.rows_px then OVW.rows_px = math.floor(room * 0.35 / s) end
+  return math.floor(room - OVW.rows_clamp(OVW.rows_px * s, room))
 end
 function OVW.divider(x, w, top, h)
   if not (OVW.widened ~= 0 and OVW.ww) then return end
@@ -1250,12 +1257,11 @@ function OVW.divider(x, w, top, h)
       if OVW.widened > 0 then
         OVW.row_w = math.max(lo, math.min(math.max(lo, hi), OVW.row_w + d))
       elseif room > 0 then
-        local rows = math.max(lo, math.min(math.max(lo, hi), (1 - OVW.share) * room + d))
-        OVW.share = math.max(0.1, math.min(0.9, 1 - rows / room))
+        OVW.rows_px = OVW.rows_clamp((OVW.rows_px or 0) * s + d, room) / s
       end
     end
   end
-  if OVW.widened < 0 and ImGui.IsItemDeactivated(ctx) then ext_set("ov_share", string.format("%.3f", OVW.share)) end
+  if OVW.widened < 0 and ImGui.IsItemDeactivated(ctx) and OVW.rows_px then ext_set("ov_rows_w", math.floor(OVW.rows_px + 0.5)) end
   if hov or act then
     ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW)
     ImGui.DrawList_AddLine(ImGui.GetWindowDrawList(ctx), x + w - 0.5, top, x + w - 0.5, top + h, C.COL.accent, 2.0)
