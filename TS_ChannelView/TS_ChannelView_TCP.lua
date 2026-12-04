@@ -1196,7 +1196,7 @@ function OVW.follow(ww, bw, s)
   end
   if not on then OVW.first, OVW.next_try, OVW.check = nil, nil, nil end
   if not on or OVW.widened == 0 then return 0 end
-  if OVW.widened < 0 then return math.floor((ww - bw) * 0.65) end
+  if OVW.widened < 0 then return OVW.share_w(ww, bw) end
   local now_w = math.max(0, ww - bw - OVW.row_w)
   local now_n = math.floor(now_w / s + 0.5)
   OVW.sane = now_n >= ov.W_MIN
@@ -1211,7 +1211,7 @@ function OVW.follow(ww, bw, s)
       else OVW.widened = -1 end
     end
     if OVW.widened == 0 then return 0 end
-    if OVW.widened < 0 then return math.floor((ww - bw) * 0.65) end
+    if OVW.widened < 0 then return OVW.share_w(ww, bw) end
     if OVW.check then return now_w end
   end
   -- the docker's edge dragged: that's its width now
@@ -1223,12 +1223,19 @@ function OVW.follow(ww, bw, s)
 end
 
 -- The divider between the rows and the overview (`x`, `w` the rows'): a
--- drag gives the rows more or less of the window, the overview the rest;
--- OVW.follow keeps the overview's width when it's let go, BAY.settle the
--- rows'.
+-- drag gives the rows more or less of the window, the overview the rest.
+-- With the docker widened for the overview, OVW.follow keeps the
+-- overview's width when it's let go, BAY.settle the rows'. Without (the
+-- window floating, or its docker not found), the overview has a share of
+-- the window, kept.
 OVW.ROWS_MIN = 120      -- REAPER's pixels
+OVW.share = math.max(0.1, math.min(0.9, tonumber(ext_get("ov_share", "0.65")) or 0.65))
+function OVW.share_w(ww, bw)
+  return math.floor(math.max(0, ww - bw) * OVW.share)
+end
 function OVW.divider(x, w, top, h)
-  if not (OVW.widened > 0 and OVW.row_w and OVW.ww) then return end
+  if not (OVW.widened ~= 0 and OVW.ww) then return end
+  if OVW.widened > 0 and not OVW.row_w then return end
   local ov = OVW.ov()
   if not ov then return end
   ImGui.SetCursorScreenPos(ctx, x + w - 5, top)
@@ -1238,10 +1245,17 @@ function OVW.divider(x, w, top, h)
     local d = ImGui.GetMouseDelta(ctx)
     if d ~= 0 then
       local s = OVW.s or 1
-      local lo, hi = OVW.ROWS_MIN * s, OVW.ww - OVW.bw - ov.W_MIN * s
-      OVW.row_w = math.max(lo, math.min(math.max(lo, hi), OVW.row_w + d))
+      local room = OVW.ww - OVW.bw
+      local lo, hi = OVW.ROWS_MIN * s, room - ov.W_MIN * s
+      if OVW.widened > 0 then
+        OVW.row_w = math.max(lo, math.min(math.max(lo, hi), OVW.row_w + d))
+      elseif room > 0 then
+        local rows = math.max(lo, math.min(math.max(lo, hi), (1 - OVW.share) * room + d))
+        OVW.share = math.max(0.1, math.min(0.9, 1 - rows / room))
+      end
     end
   end
+  if OVW.widened < 0 and ImGui.IsItemDeactivated(ctx) then ext_set("ov_share", string.format("%.3f", OVW.share)) end
   if hov or act then
     ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW)
     ImGui.DrawList_AddLine(ImGui.GetWindowDrawList(ctx), x + w - 0.5, top, x + w - 0.5, top + h, C.COL.accent, 2.0)
