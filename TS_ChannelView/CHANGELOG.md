@@ -1,5 +1,13 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.3 — close button on Linux and macOS
+
+### ChannelView Pro
+
+- On Linux and macOS, a plugin floated in a window of its own closes from the
+  window's close button (1.2.2 didn't fix it on macOS), and resizing that
+  window resizes the plugin.
+
 ## TS_FXFrame 1.2.2 — macOS close button
 
 ### ChannelView Pro
