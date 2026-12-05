@@ -10,6 +10,7 @@ what the mix as a whole is doing.
 | **[Track Analyser](TS_TrackAnalyser/)** | A docked two-panel display showing what your processing is *doing* — the measured magnitude response of whatever sits between two probes, drawn over the spectrum, plus a before/after waveform with gain reduction over it. Nothing is modelled; both panels read the audio. |
 | **[DrumToolbox](TS_DrumToolbox/)** | Drum editing for a whole multitrack kit at once: every hit on every drum found, the bleed between the mics discounted, then the kit aligned and quantised from that hit map. **DrumToolbox Pro**, an add-on with its own ReaPack link, adds levelling, a gate opened by the hits, tone bands, reinforcement with noise, samples or a kit instrument, and the drum's panel in ChannelView Pro. |
 | **[TS_Visualizer](TS_Visualizer/)** | A docked metering window: LUFS, goniometer, oscilloscope, spectrum, spectrogram, a Dynamics plot of loudness against PSR with targets, and a per-track spectrum overlay. A fork of Junki Kim's JKK_Visualizer, sharing the other tools' colour controls. |
+| **[TS Looper](TS_Looper/)** | A practice looper: type a chord progression and it builds drums, keys and a bass line for the loop, with a region per chord. Record your own parts on top a pass at a time, into copies of your own track, with a chord window counting down to each change. |
 
 ### The probes
 
@@ -49,10 +50,12 @@ Download the repo, then:
 - `TS_Visualizer/*.lua` → `REAPER/Scripts/TS_Visualizer/`, and
   `TS_Visualizer/TS_Visualizer.jsfx` → `REAPER/Effects/TS_Visualizer/`
 - `TS_DrumToolbox/*.lua` → `REAPER/Scripts/TS_DrumToolbox/`
+- `TS_Looper/*.lua` → `REAPER/Scripts/TS_Looper/`
 
 Then **Actions ▸ Show action list ▸ New action ▸ Load ReaScript…** and pick
 `TS_ChannelView.lua`, `TS_TrackAnalyser.lua`, `TS_Visualizer.lua` and
-`TS_DrumToolbox.lua`.
+`TS_DrumToolbox.lua`, plus the `TS_Looper_*.lua` actions you want (not
+`TS_Looper_lib.lua`).
 
 Nothing assumes a fixed install path, so either route works.
 
@@ -71,6 +74,8 @@ controls:
   added to Junki Kim's original, and the loudness and dynamics targets.
 - [DrumToolbox](TS_DrumToolbox/README.md) — the tabs from Setup to
   Reinforce, what's in Standard and what's Pro.
+- [TS Looper](TS_Looper/README.md) — getting started, the actions, the
+  preset line, instruments and recording layers.
 
 ## Working on these
 
