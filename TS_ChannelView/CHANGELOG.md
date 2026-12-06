@@ -1,5 +1,13 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.5 — plugins taking turns
+
+### ChannelView Pro
+
+- Plugins shown in their panels no longer take turns with REAPER's "Only
+  allow one FX floating at a time" (Preferences ▸ Plug-ins) on: TS_FXFrame
+  turns that option off, and keeps it off.
+
 ## TS_FXFrame 1.2.4 — AU plugins on macOS
 
 ### ChannelView Pro

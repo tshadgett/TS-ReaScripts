@@ -197,6 +197,9 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
   opens REAPER's window.
 - Plugins you've just left stay open, hidden, for two minutes (the 8 most
   recent), so going back to a track is instant.
+- **REAPER's "Only allow one FX floating at a time"** (Preferences ▸
+  Plug-ins) is turned off, and kept off: each plugin shown in a panel
+  keeps one of REAPER's floating windows, hidden.
 
 **Known limits**
 
