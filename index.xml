@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" commit="bec1ec2391857b3b87c2427451f72c0fee5911c6" name="TS-ReaScripts">
+<index version="1" commit="f3040514623351f9ac6416577fc128fd98d55c3b" name="TS-ReaScripts">
   <category name="TS_ChannelView">
     <reapack name="TS_ChannelView.lua" type="script" desc="ChannelView -- docked channel strip: one editable control panel per plugin">
       <metadata>
@@ -6805,6 +6805,39 @@ shows its window without closing it (for a toolbar button or a key).]]></changel
       </metadata>
       <version name="0.5" author="Tim Shadgett" time="2026-09-28T21:08:24Z">
         <source main="main">https://github.com/tshadgett/TS-ReaScripts/raw/14877d1d711fbc029b6992bf4dfd3c34a92ac146/TS_HideDockerTabs/TS_HideDockerTabs.lua</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="TS_Looper">
+    <reapack name="TS_Looper_Setup.lua" type="script" desc="TS Looper -- a practice looper: backing from a chord progression, layers on top">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 TS Looper\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A practice looper for REAPER. Type a chord progression, pick a groove, and it builds drums, keys and (optionally) bass for the loop, with a region for each chord. Then record your own parts on top, one pass at a time, building the loop up layer by layer.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Setup: key, tempo, drum style, keys voicing, bass line, the chords and their lengths. Presets, and a one-line preset format you can paste in or share.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Instruments: choose the instrument for each backing track from your installed plugins, or let it pick EZdrummer 3, EZkeys 2 and EZbass, falling back to REAPER's ReaSynDr and ReaSynth.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Layers copy a track of yours (input, colour, FX), so recording a guitar or bass layer is one key. An empty armed track is always ready to play into.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Chord window: the current and next chord, a beat countdown that turns amber before each change, and the loop with a playhead.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Every step is an action, for shortcuts, toolbars or a footswitch.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Needs ReaImGui.\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0.0" author="Tim Shadgett" time="2026-12-06T00:09:34Z">
+        <changelog><![CDATA[First release.]]></changelog>
+        <source main="main">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_Setup.lua</source>
+        <source file="TS_Looper_lib.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_lib.lua</source>
+        <source main="main" file="TS_Looper_ChordWindow.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_ChordWindow.lua</source>
+        <source main="main" file="TS_Looper_RebuildBacking.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_RebuildBacking.lua</source>
+        <source main="main" file="TS_Looper_PlayLoop.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_PlayLoop.lua</source>
+        <source main="main" file="TS_Looper_RecordLayer.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_RecordLayer.lua</source>
+        <source main="main" file="TS_Looper_Stop.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_Stop.lua</source>
+        <source main="main" file="TS_Looper_AddLayer.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_AddLayer.lua</source>
+        <source main="main" file="TS_Looper_UndoLayer.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_UndoLayer.lua</source>
+        <source main="main" file="TS_Looper_ClearLayers.lua">https://github.com/tshadgett/TS-ReaScripts/raw/f3040514623351f9ac6416577fc128fd98d55c3b/TS_Looper/TS_Looper_ClearLayers.lua</source>
       </version>
     </reapack>
   </category>
