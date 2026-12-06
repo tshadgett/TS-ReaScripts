@@ -1,5 +1,13 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.4 — AU plugins on macOS
+
+### ChannelView Pro
+
+- On macOS, AU plugins keep their own size: shown whole in their panel
+  (scrolled when larger), and a floated AU opens at its size instead of tiny
+  or cut off.
+
 ## TS_FXFrame 1.2.3 — close button on Linux and macOS
 
 ### ChannelView Pro
