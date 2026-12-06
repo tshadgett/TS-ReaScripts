@@ -1,24 +1,23 @@
 -- @description TS_DrumToolbox - offline drum detection, bleed control, replacement, gate and noise for the whole kit
 -- @author Tim Shadgett
--- @version 1.0.6
+-- @version 1.0.7
 -- @changelog
---   Quantise:
---   - No more flams from cuts: every cut is placed from the audio of every
---     kit mic, where no sound is starting inside its crossfade - a mic that
---     hears a drum early (Align, overheads, rooms, another drum's bleed)
---     no longer has its attack split. Where there's no clean place within
---     40 ms, Cut leaves that hit where it was played ("no clean cut").
---   - The cut also goes before the earliest hit of any drum nearby (even
---     one not ticked in Cuts from, or still doubtful). In Stretch the
---     attack moves whole, unstretched.
---   - When drums hit together, the kick or snare sets the timing, then a
---     tom; a hi-hat or cymbal only when nothing else is there.
---   - New projects start from the settings you used last; "Reset Quantise
---     to the defaults" in the panel's menu.
---   Detect: a "then next" switch beside Next - off, Keep / Bleed / Delete
---   leave the view where it is.
---   New action TS_DrumToolbox_Toggle: opens DrumToolbox, then hides and
---   shows its window without closing it (for a toolbar button or a key).
+--   Reinforce (Pro) - sample sets: velocity layers and round robins in
+--   one RS5K per sample.
+--   - Pick one file of a library set (e.g. MIC-A-01 ... MIC-E-06) and the
+--     rest is found beside it: the layers ordered by their measured level,
+--     a version per sample track, how many round robins to use.
+--   - Round robins...: a grid of your own files - rows are velocity layers,
+--     columns round robins; add or delete either, drop or pick files, click
+--     to listen. The crossovers on a strip beside the rows, over this
+--     drum's own hits: drag a line, or type it - you hear it as it moves.
+--     The hit playing now shows
+--     on the strip and its file lights up. Opens in its own window.
+--   - Each hit's level picks its layer and its round robins play in a
+--     shuffled order (or in turn: Rotate), never the same file twice
+--     running, the same on every render; every file is lined up with the
+--     drum on its own (timing and polarity), measured as it comes in.
+--   - Leave RS5K's own Round-robin box off: DrumToolbox picks the file.
 -- @provides
 --   [nomain] TS_DrumToolbox_core.lua
 --   [nomain] TS_DT_Edition.lua
@@ -96,6 +95,7 @@ local function K(...)
 end
 local CHILD_BORDER = K("ChildFlags_Borders", "ChildFlags_Border") or 1
 local UI = {}   -- shared panel helpers (the main chunk is at Lua's 200-local limit)
+DT._UI = UI     -- (for the tests)
 local NSYNC = { state = nil }   -- notes/keys/bands follow the hit map: when the kit was last checked
 
 local TITLE = "TS DrumToolbox"
@@ -3831,6 +3831,7 @@ local function loop()
     draw_tabs()
     ImGui.End(ctx)
   end
+--@pro TS_DT_Pro_Window.lua:15
   pop_style()
 
   if open then
