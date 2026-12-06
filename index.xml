@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" commit="f17ec69ccd494372cf6d6f80add2067b55ebc27f" name="TS-ReaScripts">
+<index version="1" commit="df82315232677bdd680c684dcef45e851a1b22c0" name="TS-ReaScripts">
   <category name="TS_ChannelView">
     <reapack name="TS_ChannelView.lua" type="script" desc="ChannelView -- docked channel strip: one editable control panel per plugin">
       <metadata>
@@ -6789,6 +6789,31 @@ shows its window without closing it (for a toolbar button or a key).]]></changel
         <source main="main" file="TS_DrumToolbox_Clear.lua">https://github.com/tshadgett/TS-ReaScripts/raw/87021d68c07d632ff3bb04355231fdf581a1984f/TS_DrumToolbox/TS_DrumToolbox_Clear.lua</source>
         <source main="main" file="TS_DrumToolbox_Toggle.lua">https://github.com/tshadgett/TS-ReaScripts/raw/87021d68c07d632ff3bb04355231fdf581a1984f/TS_DrumToolbox/TS_DrumToolbox_Toggle.lua</source>
         <source file="TS_DrumToolbox_Guide.pdf">https://github.com/tshadgett/TS-ReaScripts/raw/87021d68c07d632ff3bb04355231fdf581a1984f/TS_DrumToolbox/TS_DrumToolbox_Guide.pdf</source>
+      </version>
+      <version name="1.0.7" author="Tim Shadgett" time="2026-12-06T10:03:24Z">
+        <changelog><![CDATA[Reinforce (Pro) - sample sets: velocity layers and round robins in
+one RS5K per sample.
+- Pick one file of a library set (e.g. MIC-A-01 ... MIC-E-06) and the
+  rest is found beside it: the layers ordered by their measured level,
+  a version per sample track, how many round robins to use.
+- Round robins...: a grid of your own files - rows are velocity layers,
+  columns round robins; add or delete either, drop or pick files, click
+  to listen. The crossovers on a strip beside the rows, over this
+  drum's own hits: drag a line, or type it - you hear it as it moves.
+  The hit playing now shows
+  on the strip and its file lights up. Opens in its own window.
+- Each hit's level picks its layer and its round robins play in a
+  shuffled order (or in turn: Rotate), never the same file twice
+  running, the same on every render; every file is lined up with the
+  drum on its own (timing and polarity), measured as it comes in.
+- Leave RS5K's own Round-robin box off: DrumToolbox picks the file.]]></changelog>
+        <source main="main">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DrumToolbox.lua</source>
+        <source file="TS_DrumToolbox_core.lua">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DrumToolbox_core.lua</source>
+        <source file="TS_DT_Edition.lua">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DT_Edition.lua</source>
+        <source main="main" file="TS_DrumToolbox_Detect.lua">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DrumToolbox_Detect.lua</source>
+        <source main="main" file="TS_DrumToolbox_Clear.lua">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DrumToolbox_Clear.lua</source>
+        <source main="main" file="TS_DrumToolbox_Toggle.lua">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DrumToolbox_Toggle.lua</source>
+        <source file="TS_DrumToolbox_Guide.pdf">https://github.com/tshadgett/TS-ReaScripts/raw/df82315232677bdd680c684dcef45e851a1b22c0/TS_DrumToolbox/TS_DrumToolbox_Guide.pdf</source>
       </version>
     </reapack>
   </category>
