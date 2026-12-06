@@ -112,23 +112,28 @@ local function draw()
     return list[j]
   end
 
+  -- counted in felt beats: quarters, dotted quarters in 6/8 and 12/8, eighths in 7/8
+  local num, den = reaper.TimeMap_GetTimeSigAtTime(0, pos)
+  local barQN = num * 4 / den
+  local unit = (den == 8 and num % 3 == 0 and num > 3) and 1.5 or (4 / den)
+  local perBar = math.max(1, math.floor(barQN / unit + 0.5))
   local qPos = reaper.TimeMap2_timeToQN(0, pos)
   local qS = cur and reaper.TimeMap2_timeToQN(0, cur.s) or qPos
   local qE = cur and reaper.TimeMap2_timeToQN(0, cur.e) or qPos
-  local len = math.max(1, math.floor(qE - qS + 0.5))
-  local into = qPos - qS
-  local left = math.max(0, math.ceil(qE - qPos - 1e-6))
+  local len = math.max(1, math.floor((qE - qS) / unit + 0.5))
+  local into = (qPos - qS) / unit
+  local left = math.max(0, math.ceil((qE - qPos) / unit - 1e-6))
+  local beatsIn, measure = reaper.TimeMap2_timeToBeats(0, pos)
+  local beatInBar = math.floor(beatsIn * (4 / den) / unit + 1e-6)
   local soon = cur and left <= opt.warn
   local nextCol = soon and WARN or DIM
 
   -- header
   if not opt.compact then
-    local num = reaper.TimeMap_GetTimeSigAtTime(0, pos)
-    local beatInBar, measure = reaper.TimeMap2_timeToBeats(0, pos)
-    local bpm = reaper.Master_GetTempo()
+    local bpm = reaper.Master_GetTempo() / (unit == 1.5 and 1.5 or 1)
     ImGui.TextDisabled(ctx, ("%s BPM"):format(math.floor(bpm + 0.5)))
     ImGui.SameLine(ctx)
-    local p = ("%d.%d"):format(measure + 1, math.floor(beatInBar) + 1)
+    local p = ("%d.%d"):format(measure + 1, beatInBar + 1)
     ImGui.SetCursorPosX(ctx, ImGui.GetContentRegionMax(ctx) - ImGui.CalcTextSize(ctx, p))
     ImGui.TextDisabled(ctx, p)
   end
@@ -174,29 +179,27 @@ local function draw()
   local sx, sy = ImGui.GetCursorScreenPos(ctx)
   local W = ImGui.GetContentRegionAvail(ctx)
   local gap, barGap = 3, 6
-  local bars = math.ceil(len / 4)
+  local bars = math.ceil(len / perBar)
   local cell = (W - gap * (len - bars) - barGap * (bars - 1)) / len
   local x = sx
   local done = math.floor(into) + 1
   for b = 1, len do
     local col = (cur and b <= done) and (soon and WARN or ACCENT) or TRACK2
     bar(dl, x, sy, cell, 8, col)
-    x = x + cell + ((b % 4 == 0) and barGap or gap)
+    x = x + cell + ((b % perBar == 0) and barGap or gap)
   end
   ImGui.Dummy(ctx, W, 12)
 
   if opt.compact then return end
 
   -- beat-in-bar dots
-  local beatInBar = reaper.TimeMap2_timeToBeats(0, pos)
-  local num = reaper.TimeMap_GetTimeSigAtTime(0, pos)
   sx, sy = ImGui.GetCursorScreenPos(ctx)
-  for i = 0, num - 1 do
-    local on = math.floor(beatInBar) == i and playing
+  for i = 0, perBar - 1 do
+    local on = beatInBar == i and playing
     local col = on and (i == 0 and ACCENT or 0xE6E6E6FF) or TRACK2
     ImGui.DrawList_AddCircleFilled(dl, sx + 6 + i * 16, sy + 6, 5, col)
   end
-  ImGui.Dummy(ctx, num * 16, 14)
+  ImGui.Dummy(ctx, perBar * 16, 14)
 
   -- loop strip with the playhead
   sx, sy = ImGui.GetCursorScreenPos(ctx)

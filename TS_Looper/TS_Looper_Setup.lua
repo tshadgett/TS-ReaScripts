@@ -1,9 +1,13 @@
 --========================================================
 -- @description TS Looper -- a practice looper: backing from a chord progression, layers on top
 -- @author Tim Shadgett
--- @version 1.0.0
+-- @version 1.1.0
 -- @changelog
---  First release.
+--  Time signatures: 3/4, 6/8, 12/8, 5/4 and 7/8 as well as 4/4, with a
+--  choice of grouping for 5/4 and 7/8. Drums, keys and bass follow the
+--  meter, and the chord window counts in its beats. In 6/8 and 12/8 the
+--  BPM counts dotted quarters. Presets carry the meter; older ones load
+--  as 4/4.
 -- @about
 --  # TS Looper
 --
@@ -12,7 +16,8 @@
 --  region for each chord. Then record your own parts on top, one pass at
 --  a time, building the loop up layer by layer.
 --
---  * Setup: key, tempo, drum style, keys voicing, bass line, the chords
+--  * Setup: key, tempo, time signature (4/4, 3/4, 6/8, 12/8, 5/4, 7/8),
+--    drum style, keys voicing, bass line, the chords
 --    and their lengths. Presets, and a one-line preset format you can
 --    paste in or share.
 --  * Instruments: choose the instrument for each backing track from your
@@ -145,6 +150,18 @@ local function frame()
   ImGui.SetNextItemWidth(ctx, 100)
   local _, bpm = ImGui.InputInt(ctx, "BPM", math.floor(p.bpm))
   p.bpm = math.max(30, math.min(300, bpm))
+  ImGui.SetNextItemWidth(ctx, 70);  p.meter = combo("Time", L.METERS, p.meter or "4/4")
+  local groups = L.GROUPINGS[p.meter]
+  if groups then
+    if not p.group or p.group == "" then p.group = groups[1] end
+    ImGui.SameLine(ctx); ImGui.SetNextItemWidth(ctx, 80)
+    p.group = combo("Grouping", groups, p.group)
+  else
+    p.group = ""
+  end
+  if L.meterInfo(p.meter).qnBpm ~= 1 then
+    ImGui.SameLine(ctx); ImGui.TextDisabled(ctx, "BPM counts dotted quarters")
+  end
   ImGui.SetNextItemWidth(ctx, 90);  p.style = combo("Drums", L.STYLES, p.style)
   ImGui.SameLine(ctx)
   ImGui.SetNextItemWidth(ctx, 90);  p.voicing = combo("Keys", L.VOICINGS, p.voicing)
@@ -185,7 +202,8 @@ local function frame()
   local total = 0
   for _, c in ipairs(p.chords) do total = total + c.bars end
   ImGui.SameLine(ctx)
-  ImGui.TextDisabled(ctx, ("Loop: %g bars, %.1f s per pass"):format(total, total * 4 * 60 / p.bpm))
+  local mi = L.meterInfo(p.meter, p.group)
+  ImGui.TextDisabled(ctx, ("Loop: %g bars, %.1f s per pass"):format(total, total * mi.bar * 60 / (p.bpm * mi.qnBpm)))
 
   ------------------------------------------------ recording
   ImGui.SeparatorText(ctx, "Instruments")

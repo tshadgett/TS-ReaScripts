@@ -10,10 +10,10 @@ backing* read a preset straight from the clipboard).
 
 ## Getting started
 
-1. Run **TS_Looper_Setup** and set the key, tempo, drum style, keys voicing
-   and bass line.
+1. Run **TS_Looper_Setup** and set the key, tempo, time signature, drum
+   style, keys voicing and bass line.
 2. Enter the progression: a chord name and a length in bars for each chord
-   (`0.5` is two beats in 4/4). The `^` button moves a chord up, `x` removes
+   (`0.5` is half a bar). The `^` button moves a chord up, `x` removes
    it.
 3. Select the track you play into (your guitar track, say) and click **Use
    selected track** under Recording.
@@ -49,13 +49,25 @@ alone.
 - **Drums:** rock, swing, funk, or a click on a side stick. General MIDI
   notes on channel 10: 36 kick, 37 side stick, 38 snare, 42 closed hat,
   44 pedal hat, 51 ride.
-- **Keys:** pad (held), comp (hits on 1, the "and" of 2, and 4), or root
-  and fifth.
-- **Bass:** off (you play it), roots on 1 and 3, root and fifth, or walking
-  (chord tones with a half-step into the next chord). **Lowest** sets the
+- **Keys:** pad (held), comp (short hits through the bar), or root and
+  fifth.
+- **Bass:** off (you play it), roots on the strong beats, root and fifth,
+  or walking (a note a beat, chord tones with a half-step into the next
+  chord). **Lowest** sets the
   bottom of its range (default C2).
 
-The scripts assume 4/4 and build from the start of the project.
+The backing builds from the start of the project.
+
+## Time signatures
+
+4/4, 3/4, 6/8, 12/8, 5/4 and 7/8. Choose a **Grouping** for 5/4 (3+2 or
+2+3) and 7/8 (2+2+3, 3+2+2 or 2+3+2): the kick and snare fall on the group
+starts, and the bass and comping follow them.
+
+- In 6/8 and 12/8 the BPM counts dotted quarters, so 80 means 80 dotted
+  quarters a minute. Everywhere else it counts quarter notes.
+- Build sets REAPER's time signature and tempo at the start of the project.
+- One time signature per progression.
 
 ## Chords
 
@@ -69,13 +81,14 @@ A chord that can't be read shows a `?` beside it.
 Save presets by name in Setup. A preset is also one line of text:
 
 ```
-key | bpm | style | voicing | bass | chords
-Bb | 96 | swing | pad | walking | ii:Cm7:2, V:F7:2, I:Bbmaj7:4
+key | bpm | meter | style | voicing | bass | chords
+Bb | 96 | 4/4 | swing | pad | walking | ii:Cm7:2, V:F7:2, I:Bbmaj7:4
+D | 120 | 7/8 2+2+3 | rock | comp | roots | D:1, G:1
 ```
 
 Chords are `[roman:]name:bars`. **Copy as text** puts the current one on the
-clipboard; **Paste preset** reads one from it. A line with five fields
-(no bass) means bass off.
+clipboard; **Paste preset** reads one from it. A line without the meter is
+4/4, and one without the bass field means bass off.
 
 ## Instruments
 
@@ -106,7 +119,8 @@ General MIDI layout above.
 ## Chord window
 
 The current chord in large type with its Roman numeral, the next chord and how
-many beats until it, a bar with one cell per beat, the beat within the bar,
+many beats until it (dotted quarters in 6/8 and 12/8, eighths in 7/8), a bar
+with one cell per beat, the beat within the bar,
 and the whole loop with a playhead. Near a change the countdown and the bar
 turn amber. Click the loop strip to move the play cursor.
 
