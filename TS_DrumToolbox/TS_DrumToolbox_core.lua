@@ -55,7 +55,7 @@ end
 local r = reaper
 local DT = {}
 
-DT.VERSION   = "1.0.7"
+DT.VERSION   = "1.0.8"
 DT.ED = require("TS_DT_Edition")   -- Standard, or with Pro (DT.ED.PRO)
 DT.NS        = "TS_DrumToolbox"
 DT.PREFIX    = "DT"
@@ -80,6 +80,11 @@ DT.TILT_MS   = 30       -- the window a hit's tilt is measured over
 DT.TILT_LO   = { 60, 300 }   -- Hz: the body band
 DT.TILT_HI   = 2000          -- Hz: the crack band (and above)
 DT.CLICK_DB  = 12       -- the click must stand this far over what came before
+-- the onset, back from the click to the hit's own start (see measure)
+DT.ONSET_BACK = true
+DT.ONSET_BACK_DB = 12   -- the hit's start: within this of its peak (bleed ahead of it is quieter)
+DT.ONSET_BACK_MS = 3    -- at most this far back from the click
+DT.ONSET_JUMP_DB = 10  -- ... to where the level jumps by this much
 DT.BLOCK     = 65536    -- samples per channel read at a time in pass 1
 DT.SCAN_SR   = 48000    -- pass 1 reads at most this rate (REAPER resamples); finding
                         -- candidates doesn't need more, measuring uses the full rate
@@ -1036,6 +1041,50 @@ local function measure(acc, sr, nch, cand_t, fdb, nxt, p, buf, prv, rise_t)
       end
     end
     on = found or on
+    -- then back to the hit's own start. The bright click can come a little
+    -- after the stick's first contact: the waveform is already well away
+    -- from the line, rising or ringing, before the crack. First in 0.25 ms
+    -- steps while the hit stays within ONSET_BACK_DB of its peak (bleed
+    -- from a drum just before it is far quieter), at most ONSET_BACK_MS;
+    -- then sample by sample down that first swing to where it leaves the
+    -- line (the noise just before it).
+    if DT.ONSET_BACK and found then
+      local cs = math.max(1, math.floor(0.00025 * sr))
+      local thr = pk * undb(-DT.ONSET_BACK_DB)
+      local lim = math.max(1, on - math.floor(DT.ONSET_BACK_MS / 1000 * sr))
+      local function colmax(a0, a1)
+        local m = 0
+        for i = math.max(1, a0), a1 do local a = x[i]; if a < 0 then a = -a end; if a > m then m = a end end
+        return m
+      end
+      local s, miss, j, ended = on, 0, on - 1, false
+      while j - cs + 1 >= lim do
+        if colmax(j - cs + 1, j) >= thr then s, miss = j - cs + 1, 0
+        else miss = miss + 1; if miss > 1 then ended = true; break end end
+        j = j - cs
+      end
+      -- only to a real start: the level must jump there (by ONSET_JUMP_DB),
+      -- not run on back into the ring of the hit before
+      if s < on and (not ended or colmax(s - cs, s - 1) > colmax(s, s + cs - 1) * undb(-DT.ONSET_JUMP_DB)) then s = on end
+      -- the first sample of it that reaches the hit's level
+      local k = on
+      for i = s, on do local a = x[i]; if a < 0 then a = -a end; if a >= thr then k = i; break end end
+      -- the noise just before: what the swing has to stand over
+      local nz = 0
+      for i = math.max(1, k - math.floor(0.0015 * sr)), k - math.floor(0.0005 * sr) do
+        local a = x[i]; if a < 0 then a = -a end; if a > nz then nz = a end
+      end
+      -- down the swing: same side of the line, getting smaller, over the noise
+      local pos = x[k] >= 0
+      while k - 1 >= lim do
+        local a, b = x[k - 1], x[k]
+        if (a >= 0) ~= pos then break end
+        if a < 0 then a, b = -a, -b end
+        if a <= nz or a > b * 1.05 + 1e-9 then break end
+        k = k - 1
+      end
+      if k < on then on = k end
+    end
     if mode == "zero_cross" then
       local floor_i = math.max(1, on - math.floor(0.002 * sr))
       for i = on, floor_i + 1, -1 do
@@ -1104,6 +1153,8 @@ local function measure(acc, sr, nch, cand_t, fdb, nxt, p, buf, prv, rise_t)
     fdb = fdb,
   }, buf
 end
+
+DT._measure = measure      -- (for the tests)
 
 -- ---------------------------------------------------------------------
 -- writing the map

@@ -1,23 +1,13 @@
 -- @description TS_DrumToolbox - offline drum detection, bleed control, replacement, gate and noise for the whole kit
 -- @author Tim Shadgett
--- @version 1.0.7
+-- @version 1.0.8
 -- @changelog
---   Reinforce (Pro) - sample sets: velocity layers and round robins in
---   one RS5K per sample.
---   - Pick one file of a library set (e.g. MIC-A-01 ... MIC-E-06) and the
---     rest is found beside it: the layers ordered by their measured level,
---     a version per sample track, how many round robins to use.
---   - Round robins...: a grid of your own files - rows are velocity layers,
---     columns round robins; add or delete either, drop or pick files, click
---     to listen. The crossovers on a strip beside the rows, over this
---     drum's own hits: drag a line, or type it - you hear it as it moves.
---     The hit playing now shows
---     on the strip and its file lights up. Opens in its own window.
---   - Each hit's level picks its layer and its round robins play in a
---     shuffled order (or in turn: Rotate), never the same file twice
---     running, the same on every render; every file is lined up with the
---     drum on its own (timing and polarity), measured as it comes in.
---   - Leave RS5K's own Round-robin box off: DrumToolbox picks the file.
+--   Detect: each hit is marked at its own start. The bright click a hit
+--   is found by can come a little after the stick's first contact; the
+--   marker now goes back to where the hit leaves the line (not into
+--   another drum's bleed or the ring of the hit before). On a test song,
+--   snare markers within 0.25 ms of the start went from 13% to 98%.
+--   Re-detect a drum to get the new markers.
 -- @provides
 --   [nomain] TS_DrumToolbox_core.lua
 --   [nomain] TS_DT_Edition.lua
