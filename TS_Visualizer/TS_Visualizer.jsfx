@@ -1,5 +1,5 @@
 noindex: true
-version: 2.1.0
+version: 3.0.0
 author Tim Shadgett (with Claude) -- fork of JKK_Visualizer by Junki Kim
 // @noindex
 // Ships as part of the TS_Visualizer package (its @provides lists this
@@ -24,10 +24,22 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
     buf_len = 100000;
     fft_size = 4096;
 
-    update_interval_ms = 20; 
-    hop_size = (update_interval_ms * srate / 1000)|0; 
+    update_interval_ms = 20;
+    hop_size = (update_interval_ms * srate / 1000)|0;
     hop_size = min(hop_size, fft_size);
-    hop_cnt = 0;
+    // FFT history ring for TS_Visualizer Modular: besides the live spectrum
+    // at gmem 300000+k, the last 32 spectra are kept at gmem
+    // 400000 + slot*2048 + k, with a running frame counter at gmem 399999
+    // (written after the frame's data), the slot count at 399998 and the
+    // seconds per frame at 399996, so a script that redraws slower than one
+    // frame per 20ms can still pick up every frame.
+    ring_count = 0;
+    // The refresh counter starts from REAPER's absolute project position
+    // (play_position * srate), not 0, so every instance -- this one and each
+    // TS_TrackProbe, which does the same -- refreshes on the same absolute
+    // sample grid, however late it was loaded. Per-track overlays then line
+    // up with the master. At play_position 0 this is the plain hop_cnt = 0.
+    hop_cnt = floor(max(play_position, 0) * srate + 0.5) % hop_size;
 
     fft_buf = 500000;
     window = 600000;
@@ -66,6 +78,27 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
 
     lufs_m_db = -144; lufs_s_db = -144; lufs_i_db = -144;
 
+    // === [Integrated LUFS -- gated loudness, ITU-R BS.1770] ===
+    // lufs_m_sum (at the 100ms block boundary) is already the BS.1770
+    // block: K-weighted mean power over a 400ms window stepped every 100ms,
+    // so it is this gate's input. Two gates as in the spec: absolute at -70
+    // LUFS, then relative, 10 LU below the mean of what passed the first.
+    // Streaming: the relative threshold is re-applied to every stored block
+    // as new ones arrive, so each gated block's power is kept. ig_buf holds
+    // 10 hours at one block per 100ms; past that it stops accepting blocks
+    // (lufs_i_db holds) rather than wrapping.
+    ig_buf = 1000000;
+    IG_MAX_BLOCKS = 360000; // 10 hours at 1 block / 100ms
+    ig_cnt = 0;
+    ig_sum_abs = 0;
+    power_thresh_abs = pow(10, (-70 + 0.691) / 10); // -70 LUFS, absolute gate
+
+    // === [All-time peak] === the loudest 100ms block's sample peak since
+    // the last transport restart (a sample peak, like s_peak_db, not
+    // oversampled inter-sample detection).
+    i_peak_max = -1;
+    i_peak_db = -144;
+
     // Variables for the PSR / Crest Factor engine (unweighted, 3s short-term)
     cur_peak = 0;         // Max absolute value within the current 100ms block (true/sample peak)
     lval2 = 0;             // Unweighted energy accumulated within the current 100ms block
@@ -98,8 +131,9 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
     i_win_len2 = 1 / (s_win_cnt * win_len);
 
     // Variable setup for FFT overlap
-    hop_size = 1024; 
-    hop_cnt = 0;
+    hop_size = 1024;
+    // (hop_cnt isn't reset here: it was set above from play_position.
+    // hop_size is recomputed by @sample on the first sample.)
     audio_buf = 900000;
     audio_idx = 0;
 
@@ -127,6 +161,12 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
         lufs_i_sum = 0;
         lufs_i_cnt = 0;
         lufs_i_db = -144;
+        ig_cnt = 0;
+        ig_sum_abs = 0;
+        i_peak_max = -1;
+        i_peak_db = -144;
+        gmem[27] = -144;
+        gmem[28] = -144;
 
         // 2. Reset the Momentary/Short-term/Peak values shown on screen
         last_m_visual = -144;
@@ -203,13 +243,20 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
         fft(700000, fft_size);
         fft_permute(700000, fft_size);
         
+        ring_base = 400000 + (ring_count % 32) * 2048;
         k = 0;
         loop(fft_size / 2,
             re = 700000[k * 2]; 
             im = 700000[k * 2 + 1];
-            gmem[300000 + k] = sqrt(re * re + im * im);
+            mag_k = sqrt(re * re + im * im);
+            gmem[300000 + k] = mag_k;
+            gmem[ring_base + k] = mag_k;
             k += 1;
         );
+        ring_count += 1;
+        gmem[399996] = hop_size / srate;
+        gmem[399998] = 32;
+        gmem[399999] = ring_count;
     );
     
     // Left Filter
@@ -251,6 +298,7 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
         prev_lval3 = rms_buf3[cur_buf2];
         rms_buf3[cur_buf2] = lval2;
         peak_buf[cur_buf2] = cur_peak;
+        cur_peak > i_peak_max ? i_peak_max = cur_peak; // All-time True Peak, before this block's peak resets below
 
         (cur_buf += 1) >= m_win_cnt ? cur_buf = 0;
         (cur_buf2 += 1) >= s_win_cnt ? cur_buf2 = 0;
@@ -300,6 +348,34 @@ slider7:0<0,13,1{Off,Universal,Acoustic,Classical,Country,EDM,Funk,Hip Hop,Jazz,
             last_s_visual -= decay_speed;
         );
         gmem[21] = last_s_visual;
+
+        // --- [1b. Integrated LUFS -- gated loudness] --- see the
+        // "Integrated LUFS" init comment above for the full reasoning.
+        (lufs_m_sum > power_thresh_abs) && (ig_cnt < IG_MAX_BLOCKS) ? (
+            ig_buf[ig_cnt] = lufs_m_sum;
+            ig_sum_abs += lufs_m_sum;
+            ig_cnt += 1;
+        );
+        ig_cnt > 0 ? (
+            rel_thresh_power = (ig_sum_abs / ig_cnt) * 0.1; // -10 LU below the absolute-gated mean
+            ig_sum_both = 0; ig_cnt_both = 0;
+            ig_i = 0;
+            loop(ig_cnt,
+                ig_buf[ig_i] >= rel_thresh_power ? (
+                    ig_sum_both += ig_buf[ig_i];
+                    ig_cnt_both += 1;
+                );
+                ig_i += 1;
+            );
+            lufs_i_db = (ig_cnt_both > 0) ? (-0.691 + log(ig_sum_both / ig_cnt_both) * 10 / log(10)) : -144;
+        ) : (
+            lufs_i_db = -144;
+        );
+        gmem[27] = lufs_i_db;
+
+        // --- [1c. All-time True Peak] ---
+        i_peak_db = (i_peak_max > 0) ? (20 * log(i_peak_max) / log(10)) : -144;
+        gmem[28] = i_peak_db;
     );
 
 @gfx 120 30

@@ -2,13 +2,18 @@
 -- @title TS_Visualizer
 -- @description TS_Visualizer
 -- @author Tim Shadgett (with Claude) -- fork of JKK_Visualizer by Junki Kim
--- @version 2.3.0
+-- @version 3.0.0
 -- @changelog
---  The Editor in ChannelView's look: names above settings, chips for
---  switches and choices, sliders with their value at the right.
+--  New: TS_Visualizer Modular, a floating window of meter tiles you can
+--  drag, resize and arrange -- the seven modules plus Correlation, Loudness
+--  History, Numbers, Width/Balance, Reference, VU and Waterfall, with
+--  per-track overlays and reference profiles built from audio files.
+--  The JSFX adds integrated loudness, all-time peak and a history of its
+--  last 32 spectra. The docked window is unchanged.
 -- @license MIT
 -- @provides
 --     [main] TS_Visualizer_Editor.lua
+--     [main] TS_Visualizer_Modular.lua
 --     [nomain] TS_Theme.lua
 --     [nomain] TS_VZ_Style.lua
 --     [effect] TS_Visualizer.jsfx

@@ -1,5 +1,48 @@
 # TS_Visualizer — changelog
 
+## 3.0.0 — TS_Visualizer Modular
+
+- **A new window, TS_Visualizer Modular** (`TS_Visualizer_Modular.lua`): a
+  floating window of meter tiles you drag, resize and arrange freely, with
+  edges that snap to each other, Add / Auto-tile / Lock buttons, and a
+  theme menu (Hue, Tint, Sync with ChannelView, per-swatch colours). Each
+  tile's settings are in its own menu (the "…" in its header), and the
+  mouse wheel sets gain, zoom or time span over a tile. Built for a second
+  monitor; the docked window is unchanged and the two can run together.
+- **Its tiles:** LUFS (momentary, short-term and integrated bars, true
+  peak, horizontal or vertical), Goniometer, Symbiote, Scope (free,
+  milliseconds or beats, with hold / lock to beat), Spectrum (20 Hz to
+  20 kHz), Spectrogram,
+  Dynamics — and new ones: Correlation, Loudness History, Numbers,
+  Width / Balance, Reference, VU (needles or bars, 0 VU = -18 dBFS by
+  default) and Waterfall.
+- **Per-track views:** Spectrum, Spectrogram and Waterfall each pick their
+  own tracks (any track with a watched TS_TrackProbe) and colour the
+  master where each track is loudest; Spectrogram and Waterfall can also
+  show the tracks alone, blended. LUFS can compare two groups of tracks
+  (feed groups) as coloured ticks on its bars (needs TS_TrackProbe 2.11.0,
+  in Track Analyser 2.8.0).
+- **Reference profiles:** load reference tracks (whole-track analysis of
+  the tonal balance and short-term loudness/PSR) or capture the master,
+  tick the ones to compare against or save them as a named preset. The
+  Reference tile shows where the mix sits outside the references' range;
+  Spectrum can draw the range over the live curve, the Spectrogram marks it
+  down its right edge, and Dynamics can use the references' loudness and
+  PSR as its targets.
+- **Ballistics measured in audio time,** so meters behave the same at any
+  redraw rate: Spectrum (rise 30 ms, fall 36 dB/s, peak hold 0.5 s, scaled
+  by Response / Decay speed), Goniometer persistence (80 / 200 / 500 ms),
+  stereo meters (0.4 / 1 / 3 s), and a proper VU movement.
+- **JSFX:** gated integrated loudness (BS.1770) and an all-time peak,
+  reset with the transport; analysis frames aligned to the project
+  timeline; and its last 32 spectra kept for the new window, so the
+  Spectrogram gets a column every 20 ms. Nothing the docked window reads
+  changes.
+- Needs ReaImGui (0.10 or newer draws the Spectrogram as one image; older
+  versions fall back to slower drawing). js_ReaScriptAPI lets you pick
+  several reference files at once and hands keyboard focus back to REAPER
+  after a click (SWS works for the focus too).
+
 ## 2.3.0 — the Editor's new look
 
 - **The Editor in ChannelView's look:** every setting has its name above

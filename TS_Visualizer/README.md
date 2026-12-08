@@ -6,6 +6,9 @@ spectrum analyser with per-track colour overlay, a spectrogram/waterfall, and
 a live LUFS-vs-dynamics plot, all in one resizable panel grid with a shared
 colour theme you can shift in hue and tint.
 
+Since 3.0.0 it also comes with **TS_Visualizer Modular**, a floating window
+of meter tiles you arrange freely (see below).
+
 ## Origin
 
 This is a fork of **JKK_Visualizer** by Junki Kim. The original shipped six
@@ -100,6 +103,62 @@ approach — the exponential dot trails, the symbiote's noise-driven
 wobble, the log-frequency spectrum math, the waterfall's interpolated
 scan — essentially as Junki wrote them.
 
+## TS_Visualizer Modular
+
+`TS_Visualizer_Modular.lua` opens a floating window — meant for a second
+monitor — of tiles you drag, resize and arrange freely. It reads the same
+JSFX as the docked window, and both can be open at once.
+
+- **Arranging:** drag a tile anywhere by its body; resize from its
+  bottom-right corner; edges snap to other tiles and to the window. The
+  titlebar has Add panel, Auto-tile, Lock layout, a theme menu (Hue, Tint,
+  Sync with ChannelView, per-swatch colours) and Close. A tile's name,
+  close button and settings menu ("…") appear when the mouse is near its
+  top edge. Holding a tile freezes most of them.
+- **Mouse wheel over a tile:** gain or zoom (Gonio, Symbiote, Scope,
+  Spectrum — shared with the docked window), or the time span (Loudness
+  History, Spectrogram, Waterfall).
+- **Tiles:** LUFS (momentary, short-term, integrated, true peak; horizontal
+  or vertical; feed groups), Goniometer (with a correlation bar), Symbiote,
+  Scope (free, milliseconds or beats), Spectrum, Spectrogram, Dynamics,
+  Correlation, Loudness History, Numbers (four stats of your choice),
+  Width / Balance, Reference, VU (needles or bars) and Waterfall.
+- **Per-track views:** in Spectrum's, Spectrogram's or Waterfall's menu,
+  tick the tracks to show (tracks with a TS_TrackProbe the Visualizer
+  watches). Each panel keeps its own list. The master is coloured where a
+  ticked track is loudest; Spectrogram and Waterfall can also show the
+  tracks alone, blended.
+- **Feed groups (LUFS):** put tracks in group A or B and each group's
+  momentary and short-term loudness is marked on the bars in orange or
+  cyan. Needs TS_TrackProbe 2.11.0 (Track Analyser 2.8.0).
+
+### Comparing with reference tracks
+
+1. In the Profile section of Spectrum's, Dynamics' or Reference's menu,
+   **Load reference audio(s)…** and pick two to five finished tracks in the
+   style you're aiming for. Each is analysed in the background (whole
+   track: tonal balance, short-term loudness and PSR) and staged. Staged
+   sources survive restarts.
+2. Tick the ones to use, and compare against **Ticked staged sources**, or
+   save them as a named preset. **Capture from master** records your own
+   playback the same way.
+3. Play your mix with the **Reference** tile open (Response *Slow*, or
+   *Integrate* for a whole section). The neutral band is the references'
+   range; the orange line is your mix, averaged; red marks where it's
+   outside the range — above the band is more energy than the references,
+   below is less. *Match overall level* (on by default) removes the
+   loudness difference, so it shows tonal shape. Look for broad areas
+   staying red, not single wiggles.
+4. Spectrum's **Show reference band** draws the same range over the live
+   curve; the Spectrogram marks it down its right edge; Dynamics'
+   **Targets from: Reference profile** shows the references' loudness and
+   PSR ranges.
+
+Needs **ReaImGui**; 0.10 or newer draws the Spectrogram as one image
+(faster), older versions fall back to slower drawing. **js_ReaScriptAPI**
+is optional: it lets you pick several reference files at once and returns
+keyboard focus to REAPER after a click (SWS can do the focus too).
+
 ## Targets
 
 **Loudness Target** sets a reference LUFS value, drawn as a ±2.5 LUFS band
@@ -111,17 +170,18 @@ also remembered as your default for new projects.
 ## Installing
 
 With ReaPack: install **TS_Visualizer** from the TS-ReaScripts repository
-(see the repository's main README). It brings the window, the Editor, the
-theme helper and the JSFX.
+(see the repository's main README). It brings the window, the Modular
+window, the Editor, the theme helpers and the JSFX.
 
 By hand:
 
 1. Put `TS_Visualizer.jsfx` in `Effects/TS_Visualizer/`.
-2. Put the Lua files (`TS_Visualizer.lua`, `TS_Visualizer_Editor.lua`,
-   `TS_Theme.lua`) together in one folder under `Scripts/`, for example
-   `Scripts/TS_Visualizer/`.
+2. Put the Lua files (`TS_Visualizer.lua`, `TS_Visualizer_Modular.lua`,
+   `TS_Visualizer_Editor.lua`, `TS_Theme.lua`, `TS_VZ_Style.lua`) together
+   in one folder under `Scripts/`, for example `Scripts/TS_Visualizer/`.
 3. Actions ▸ Show action list ▸ New action ▸ Load ReaScript… ▸
-   `TS_Visualizer.lua`.
+   `TS_Visualizer.lua` (and `TS_Visualizer_Modular.lua` for the floating
+   window).
 
 Then put **JS: TS_Visualizer** on the master track (or whichever track you
 want to watch) and run the `TS_Visualizer.lua` action. The Editor
@@ -134,10 +194,12 @@ Needs the **ReaImGui** extension (ReaPack) for the Editor window.
 
 | | |
 |---|---|
-| `TS_Visualizer.lua` | the visualizer window — run this one |
+| `TS_Visualizer.lua` | the docked visualizer window |
+| `TS_Visualizer_Modular.lua` | the floating window of tiles |
 | `TS_Visualizer_Editor.lua` | the settings/theme editor, launched from the visualizer's gear icon |
 | `TS_Theme.lua` | shared ImGui theming helper for the Editor window |
-| `TS_Visualizer.jsfx` | the metering engine — LUFS, PSR/crest-factor, FFT. Goes in `Effects/TS_Visualizer/` |
+| `TS_VZ_Style.lua` | the Editor's controls, in ChannelView's look |
+| `TS_Visualizer.jsfx` | the metering engine — LUFS (momentary, short-term, integrated), peak, PSR, FFT. Goes in `Effects/TS_Visualizer/` |
 
 The per-track spectrum overlay also depends on `TS_TrackProbe.jsfx`, which
 ships with TS_TrackAnalyser and ChannelView rather than here — any track
