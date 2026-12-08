@@ -971,8 +971,9 @@ local function draw_dynamics_real(dl, sx, sy, w, h, body_hovered, dref)
         reaper.ImGui_DrawList_AddText(dl, plot_x + plot_w - xmax_w, ty, lab_col, xmax_str)
     end
 
-    local band_col = pack_rgba(LINE_COL[1], LINE_COL[2], LINE_COL[3], 0.12)
-    local border_col = pack_rgba(LINE_COL[1], LINE_COL[2], LINE_COL[3], 0.4)
+    -- Target zones in the Spectrum's colour (DOT2), faint.
+    local band_col = pack_rgba(DOT2[1], DOT2[2], DOT2[3], 0.10)
+    local border_col = pack_rgba(DOT2[1], DOT2[2], DOT2[3], 0.35)
 
     local genre_idx = math.floor(reaper.gmem_read(26) + 0.5)
     local genre_range = GENRE_TARGET_RANGES[genre_idx]
@@ -2746,8 +2747,11 @@ function folder_overlay.sgram_ensure_img(rw, rh)
     end
     if folder_overlay.sgram_img_clear then
         folder_overlay.sgram_img_clear = false
-        local ok, err = pcall(reaper.ImGui_Image_SetPixels_Array, folder_overlay.sgram_img, 0, 0, rw, rh,
-            reaper.new_array(rw * rh))
+        -- reaper.new_array(n) isn't zeroed: clear it, or the new image starts
+        -- full of whatever was in that memory (random coloured dots).
+        local blank = reaper.new_array(rw * rh)
+        blank.clear(0)
+        local ok, err = pcall(reaper.ImGui_Image_SetPixels_Array, folder_overlay.sgram_img, 0, 0, rw, rh, blank)
         if not ok then
             folder_overlay.sgram_img_fail(err)
             return nil
@@ -4152,6 +4156,38 @@ function folder_overlay.profile_compare(name_a, name_b)
     return { mean = mean, stdev = stdev, min = min_d, max = max_d, diffs = diffs }
 end
 
+-- The reference file picker. Run from loop() before the frame starts, not
+-- from the button: the dialog blocks REAPER, and a ReaImGui context that
+-- isn't used for a defer cycle is destroyed mid-frame.
+function folder_overlay.pick_reference_files()
+    local picked = {}
+    if reaper.APIExists('JS_Dialog_BrowseForOpenFiles') then
+        local ext_list = "Audio files\0*.wav;*.mp3;*.flac;*.aif;*.aiff;*.ogg;*.m4a\0All files\0*.*\0\0"
+        local ret, filenames = reaper.JS_Dialog_BrowseForOpenFiles(
+            'Load reference audio (pick one or more)', '', '', ext_list, true)
+        if ret and ret >= 1 and filenames and filenames ~= '' then
+            local segs = {}
+            for seg in filenames:gmatch('[^%z]+') do segs[#segs + 1] = seg end
+            if #segs > 1 and reaper.GetOS():match('^Win') then
+                -- Windows multi-select: the first segment is the folder, the rest are
+                -- file names in it. Add a separator only if the folder lacks one.
+                local folder = segs[1]
+                if folder:sub(-1) ~= '\\' and folder:sub(-1) ~= '/' then folder = folder .. '\\' end
+                for i = 2, #segs do picked[#picked + 1] = folder .. segs[i] end
+            else
+                for i = 1, #segs do picked[#picked + 1] = segs[i] end
+            end
+        end
+    else
+        -- No js_ReaScriptAPI: single-file picker.
+        local ok, fn = reaper.GetUserFileNameForRead('', 'Load reference audio', '')
+        if ok then picked[1] = fn end
+    end
+    if #picked > 0 then
+        folder_overlay.profile_analyze_enqueue(picked)
+    end
+end
+
 -- The shared Profile popover, used by Spectrum, Dynamics and Reference.
 function folder_overlay.draw_profile_popover()
     folder_overlay.profile_init()
@@ -4218,32 +4254,7 @@ function folder_overlay.draw_profile_popover()
     end
     reaper.ImGui_SameLine(ctx)
     if reaper.ImGui_Button(ctx, 'Load reference audio(s)...') then
-        local picked = {}
-        if reaper.APIExists('JS_Dialog_BrowseForOpenFiles') then
-            local ext_list = "Audio files\0*.wav;*.mp3;*.flac;*.aif;*.aiff;*.ogg;*.m4a\0All files\0*.*\0\0"
-            local ret, filenames = reaper.JS_Dialog_BrowseForOpenFiles(
-                'Load reference audio (pick one or more)', '', '', ext_list, true)
-            if ret and ret >= 1 and filenames and filenames ~= '' then
-                local segs = {}
-                for seg in filenames:gmatch('[^%z]+') do segs[#segs + 1] = seg end
-                if #segs > 1 and reaper.GetOS():match('^Win') then
-                    -- Windows multi-select: the first segment is the folder, the rest are
-                    -- file names in it. Add a separator only if the folder lacks one.
-                    local folder = segs[1]
-                    if folder:sub(-1) ~= '\\' and folder:sub(-1) ~= '/' then folder = folder .. '\\' end
-                    for i = 2, #segs do picked[#picked + 1] = folder .. segs[i] end
-                else
-                    for i = 1, #segs do picked[#picked + 1] = segs[i] end
-                end
-            end
-        else
-            -- No js_ReaScriptAPI: single-file picker.
-            local ok, fn = reaper.GetUserFileNameForRead('', 'Load reference audio', '')
-            if ok then picked[1] = fn end
-        end
-        if #picked > 0 then
-            folder_overlay.profile_analyze_enqueue(picked)
-        end
+        folder_overlay.pick_pending = true
     end
 
     if folder_overlay.profile_analyze_current then
@@ -4418,7 +4429,6 @@ function folder_overlay.draw_reference_real(dl, sx, sy, w, h, body_hovered, body
     local resp_label = (resp == 'fast') and 'Fast' or ((resp == 'integrate') and 'Integrate' or 'Slow')
 
     if not cur_db then
-        reaper.ImGui_DrawList_AddText(dl, sx + 6, sy + 4, COL_TEXT_DIM, 'Reference: ' .. ref_label)
         center_text(dl, sx + w * 0.5, sy + h * 0.5 - 10, 'Press play -- the mix is measured while the', COL_TEXT_DIM)
         center_text(dl, sx + w * 0.5, sy + h * 0.5 + 6, 'transport runs and held when it stops.', COL_TEXT_DIM)
         return
@@ -4476,14 +4486,13 @@ function folder_overlay.draw_reference_real(dl, sx, sy, w, h, body_hovered, body
             reaper.ImGui_DrawList_AddText(dl, fx + 3, sy + h - 16, COL_TEXT_DIM, label)
         end
     end
-    -- dB scale at the edges of the axis
-    reaper.ImGui_DrawList_AddText(dl, sx + w - 40, sy + 20, COL_TEXT_DIM, ('+%.0f'):format(half_range))
-    reaper.ImGui_DrawList_AddText(dl, sx + w - 40, sy + h - 32, COL_TEXT_DIM, ('-%.0f'):format(half_range))
-
-    reaper.ImGui_DrawList_AddText(dl, sx + 6, sy + 4, COL_TEXT_DIM,
-        ('Reference: %s   %s'):format(ref_label, resp_label))
-    local sub = match and ('level-matched (mix %+.1fdB vs ref)'):format(offset) or 'absolute level'
-    reaper.ImGui_DrawList_AddText(dl, sx + 6, sy + 20, COL_TEXT_DIM, sub)
+    -- No text on the plot itself: what it's comparing against, the response,
+    -- the level match and the scale are in a tooltip while hovering.
+    if body_hovered then
+        local sub = match and ('level-matched (mix %+.1f dB vs reference)'):format(offset) or 'absolute level'
+        reaper.ImGui_SetTooltip(ctx, ('Reference: %s\nResponse: %s, %s\nScale: +/-%.0f dB'):format(
+            ref_label, resp_label, sub, half_range))
+    end
 
     if is_frozen then
         reaper.ImGui_DrawList_AddText(dl, sx + w - 50, sy + 4, COL_ACCENT, 'FREEZE')
@@ -5669,6 +5678,26 @@ local function draw_panel_options(p)
 end
 
 local function loop()
+    if folder_overlay.pick_pending then
+        folder_overlay.pick_pending = false
+        local ok, err = pcall(folder_overlay.pick_reference_files)
+        if not ok then
+            reaper.ShowConsoleMsg(('TS_Visualizer Modular: file picker error: %s\n'):format(tostring(err)))
+        end
+    end
+    -- A ReaImGui context lives only while it's used every defer cycle. One
+    -- lost anyway (REAPER busy, a modal dialog) is made again, with the
+    -- fonts and the Spectrogram image, which belonged to the old one.
+    if not reaper.ImGui_ValidatePtr(ctx, 'ImGui_Context*') then
+        ctx = reaper.ImGui_CreateContext('TS_Visualizer Modular')
+        font_ui = reaper.ImGui_CreateFont('Arial', 13)
+        font_label = reaper.ImGui_CreateFont('Arial', 12)
+        reaper.ImGui_Attach(ctx, font_ui)
+        reaper.ImGui_Attach(ctx, font_label)
+        folder_overlay.sgram_img = nil
+        folder_overlay.sgram_img_w, folder_overlay.sgram_img_h = nil, nil
+        folder_overlay.sgram_repaint = true
+    end
     -- Keeps this window's widgets from taking keys that aren't theirs; the
     -- focus hand-back (focus_update) is what gives REAPER its shortcuts.
     reaper.ImGui_SetNextFrameWantCaptureKeyboard(ctx, false)

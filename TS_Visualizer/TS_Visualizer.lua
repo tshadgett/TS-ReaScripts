@@ -2,14 +2,15 @@
 -- @title TS_Visualizer
 -- @description TS_Visualizer
 -- @author Tim Shadgett (with Claude) -- fork of JKK_Visualizer by Junki Kim
--- @version 3.0.0
+-- @version 3.0.1
 -- @changelog
---  New: TS_Visualizer Modular, a floating window of meter tiles you can
---  drag, resize and arrange -- the seven modules plus Correlation, Loudness
---  History, Numbers, Width/Balance, Reference, VU and Waterfall, with
---  per-track overlays and reference profiles built from audio files.
---  The JSFX adds integrated loudness, all-time peak and a history of its
---  last 32 spectra. The docked window is unchanged.
+--  Modular: fixed the window stopping with "expected a valid
+--  ImGui_Context*" (after loading reference audio, or while REAPER was
+--  busy). The file picker now opens between frames, and the window picks
+--  itself up if REAPER drops its context.
+--  Reference has no text over the plot (hover it for the details), and
+--  Dynamics' target zones are a faint blue. The Spectrogram no longer
+--  starts out full of random coloured dots.
 -- @license MIT
 -- @provides
 --     [main] TS_Visualizer_Editor.lua

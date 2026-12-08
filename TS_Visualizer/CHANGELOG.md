@@ -1,5 +1,18 @@
 # TS_Visualizer — changelog
 
+## 3.0.1 — Modular keeps running
+
+- **Fixed:** TS_Visualizer Modular could stop with *expected a valid
+  ImGui_Context\** — after picking reference audio, or while REAPER was
+  busy. The file picker now opens between frames, and if REAPER drops the
+  window's context anyway it makes a new one and carries on.
+- **Reference:** no text over the plot. Hover it to see what it compares
+  against, the response, the level match and the scale.
+- **Dynamics:** the target zones are a faint blue, the Spectrum's colour,
+  instead of grey.
+- **Fixed:** the Spectrogram could start out full of random coloured dots
+  and patches (its new image wasn't cleared).
+
 ## 3.0.0 — TS_Visualizer Modular
 
 - **A new window, TS_Visualizer Modular** (`TS_Visualizer_Modular.lua`): a
