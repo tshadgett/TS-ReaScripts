@@ -3,7 +3,7 @@
 -- @title TS_TA_GR
 -- @description Track Analyser -- gain reduction from per-band probe levels
 -- @author Tim Shadgett
--- @version 1.1.0
+-- @version 1.2.0
 --========================================================
 --
 -- Not a script you run. TS_TrackAnalyser requires this.
@@ -90,9 +90,10 @@ local function db(x) return 20 * math.log(x) / LOG10 end
 -- means there was nothing to measure and the caller should draw nothing
 -- rather than draw zeros, which look like a chain doing no work.
 ----------------------------------------------------------
-function M.shape(pre, post, len, oldest, total, nb, out, scratch)
+function M.shape(pre, post, len, oldest, total, nb, out, scratch, preOffset)
   out = out or {}
   scratch = scratch or {}
+  preOffset = preOffset or 0
 
   local peak = scratch.peak or {} ; scratch.peak = peak
   local sum  = scratch.sum  or {} ; scratch.sum  = sum
@@ -108,7 +109,7 @@ function M.shape(pre, post, len, oldest, total, nb, out, scratch)
   -- other one, a gate set too HIGH, and undersampling cannot cause it.
   local stride = math.max(1, math.floor(total / 256))
   for k = 0, total - 1, stride do
-    local a = pre[(oldest + k) % len]
+    local a = pre[(oldest + k - preOffset) % len]
     if a then
       for b = 1, nb do
         local v = a[M.BAND0 + b - 1]
@@ -131,7 +132,7 @@ function M.shape(pre, post, len, oldest, total, nb, out, scratch)
   --   only place a logarithm per band per column would be needed. Capped
   --   at 256 columns, so the cost stops growing when you zoom out.
   for k = 0, total - 1, stride do
-    local a, c = pre[(oldest + k) % len], post[(oldest + k) % len]
+    local a, c = pre[(oldest + k - preOffset) % len], post[(oldest + k) % len]
     if a and c then
       for b = 1, nb do
         local va, vc = a[M.BAND0 + b - 1], c[M.BAND0 + b - 1]
@@ -191,7 +192,7 @@ function M.shape(pre, post, len, oldest, total, nb, out, scratch)
 
   local held = 0
   for k = 0, total - 1, step do
-    local a, c = pre[(oldest + k) % len], post[(oldest + k) % len]
+    local a, c = pre[(oldest + k - preOffset) % len], post[(oldest + k) % len]
     local n = 0
     if a and c then
       for b = 1, nb do

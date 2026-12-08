@@ -1,5 +1,5 @@
 desc:- TS_TrackProbe -
-version: 2.10.0
+version: 2.11.0
 author: Tim Shadgett
 // @noindex
 // Ships as part of the Track Analyser package (its @provides lists this
@@ -724,6 +724,10 @@ out_pin:right
   VIS_SLOT_STRIDE = 2048;
   VIS_MAX_SLOTS   = 16;
   VIS_H_SEQ = 0; VIS_H_BANDN = 1; VIS_H_BANDLO = 2; VIS_H_BANDHI = 3; VIS_H_FFTSZ = 4;
+  // Per-track momentary/short-term LUFS (K-weighted, BS.1770 windows as on
+  // the master bus), for the Visualizer's LUFS feed-groups. Plain values,
+  // -144 at cold start; no sequence gate (unlike the band data below).
+  VIS_H_LUFS_M = 5; VIS_H_LUFS_S = 6;
   VIS_OFF_BAND = 16;
   vis_slotn = -2;   // last vis_slot a header was published for; forces one
                     // republish the first time vis_include+slot both hold,
@@ -802,7 +806,7 @@ out_pin:right
   // Instant attack, exponential release, per hop. An analyser that averages
   // the attack as well hides exactly the transients you are looking at.
   function setBallistics() (
-    rel = exp(-1 * (hop / srate) / (max(rel_ms, 10) * 0.001));
+    rel = exp(-1 * (advance / srate) / (max(rel_ms, 10) * 0.001));
   );
 
   // The average is cleared on its own as well as with everything else,
@@ -865,10 +869,72 @@ out_pin:right
     );
   );
 
-  function restart() local(i) (
+  // === [Per-track K-weighted loudness, for the Visualizer's LUFS
+  //      feed-groups] ===
+  // Momentary and short-term LUFS for this track: TS_Visualizer.jsfx's
+  // K-weighting (high shelf, then RLB high-pass) and its 400ms / 3000ms
+  // power sums stepped every 100ms, coefficients copied from its
+  // init_lufs_filters(). No integrated value (it would need hours of gated
+  // blocks per probe). Runs only while the Visualizer watches this probe
+  // (vis_active). Defined before restart(), which calls vl_reset().
+  vl_m_win = 4; vl_s_win = 30;            // 400ms / 3000ms at 100ms steps,
+                                           // same ratios as the master bus
+  vl_buf = 2000000; vl_buf2 = 2000100;    // clear of everything else in this
+                                           // file -- the highest address
+                                           // anything else here uses is
+                                           // STR_RING (1,600,000) + STP_N*2
+  vl_last_sr = 0;
+
+  function vl_init_filters() (
+    vl_db = 3.999843853973347; vl_f0 = 1681.974450955533; vl_q = 0.7071752369554196;
+    vl_k = tan($pi * vl_f0 / srate); vl_vh = pow(10, vl_db / 20); vl_vb = pow(vl_vh, 0.4996667741545416);
+    vl_a0 = 1 + vl_k / vl_q + vl_k * vl_k;
+    vl_f1a1 = 2 * (vl_k * vl_k - 1) / vl_a0; vl_f1a2 = (1 - vl_k / vl_q + vl_k * vl_k) / vl_a0;
+    vl_f1b0 = (vl_vh + vl_vb * vl_k / vl_q + vl_k * vl_k) / vl_a0;
+    vl_f1b1 = 2 * (vl_k * vl_k - vl_vh) / vl_a0;
+    vl_f1b2 = (vl_vh - vl_vb * vl_k / vl_q + vl_k * vl_k) / vl_a0;
+
+    vl_f0 = 38.13547087602444; vl_q = 0.5003270373238773;
+    vl_k = tan($pi * vl_f0 / srate);
+    vl_f2a1 = 2 * (vl_k * vl_k - 1) / (1 + vl_k / vl_q + vl_k * vl_k);
+    vl_f2a2 = (1 - vl_k / vl_q + vl_k * vl_k) / (1 + vl_k / vl_q + vl_k * vl_k);
+    vl_f2b0 = 1; vl_f2b1 = -2; vl_f2b2 = 1;
+
+    vl_win_len = max(1, floor(0.1 * srate));  // 100ms, same step as the master bus
+    vl_i_win  = 1 / (vl_m_win * vl_win_len);
+    vl_i_win2 = 1 / (vl_s_win * vl_win_len);
+  );
+
+  // Zeroes the filter/window state so a reader never sees a stale number
+  // held over from a previous arrangement -- called once below and again
+  // from restart() (the panel's own explicit reset, same epoch bump that
+  // already clears the scope/GRB/measurement state above).
+  function vl_reset() local(i) (
+    vl_win_pos = 0; vl_cur = 0; vl_cur2 = 0; vl_lval = 0;
+    vl_m_sum = 0; vl_s_sum = 0; vl_m_db = -144; vl_s_db = -144;
+    vl_f1p1_l = vl_f1p2_l = vl_f1y1_l = vl_f1y2_l = 0;
+    vl_f1p1_r = vl_f1p2_r = vl_f1y1_r = vl_f1y2_r = 0;
+    vl_f2p1_l = vl_f2p2_l = vl_f2y1_l = vl_f2y2_l = 0;
+    vl_f2p1_r = vl_f2p2_r = vl_f2y1_r = vl_f2y2_r = 0;
+    i = 0; loop(vl_m_win, vl_buf[i] = 0; i += 1; );
+    i = 0; loop(vl_s_win, vl_buf2[i] = 0; i += 1; );
+  );
+
+  vl_init_filters(); vl_last_sr = srate; vl_reset();
+
+  function restart() local(i, abs_pos) (
     cur = 0;
     sacc = 0; smin = 1; smax = -1; ssq = 0;
-    fill = 0;
+    // The FFT cadence starts from REAPER's absolute project position
+    // (play_position * srate), as TS_Visualizer.jsfx's master analysis
+    // does, so every instance refreshes on the same absolute sample grid
+    // and the Visualizer's per-track overlays line up with the master,
+    // whenever this probe was armed. The first fill samples of BUF_ACC are
+    // zeroed, so the first frame after a restart holds no audio from
+    // before it (see clearAvg below).
+    abs_pos = floor(max(play_position, 0) * srate + 0.5);
+    fill = (abs_pos + fftsz) % advance;
+    i = 0; loop(fill, BUF_ACC[i] = 0; i += 1; );
     gmem[base + H_CUR] = 0;
     i = 0; loop(SCOPE_COLS * 3, gmem[base + OFF_SCOPE + i] = 0; i += 1; );
     i = 0; loop(SCOPE_COLS * GRB_N, gmem[base + OFF_GRB + i] = 0; i += 1; );
@@ -876,6 +942,7 @@ out_pin:right
     // The measurement average restarts with everything else, so a capture
     // can never contain a frame from before the setting changed.
     clearAvg();
+    vl_reset();
   );
 
   // Where each band starts and ends, in bins. Recomputed only when the FFT
@@ -899,10 +966,21 @@ out_pin:right
     );
   );
 
+  // VIS_REFRESH_MS: how often a new FFT frame is computed -- 20ms, the
+  // same as TS_Visualizer.jsfx's master analysis, so per-track overlays
+  // refresh with the master curve (it was fftsz/2, ~46ms at 44.1kHz).
+  // Collisions and PRS share this cadence. Costs CPU only on probes that
+  // are publishing or watched.
+  VIS_REFRESH_MS = 20;
+
   function reconfigure(newsz, newslice) local(i) (
     fftsz = newsz;
     nbins = fftsz / 2;
-    hop   = fftsz / 2;
+    // advance = new samples between FFT frames (the refresh period);
+    // hop = the retained, overlapped count (advance = fftsz - hop). The
+    // ballistics and the buffer shift use advance.
+    advance = max(1, min(fftsz, (VIS_REFRESH_MS * srate / 1000)|0));
+    hop   = fftsz - advance;
     slice = newslice;
     buildWindow(fftsz);
     buildBands();
@@ -1961,7 +2039,7 @@ out_pin:right
 
     tau_s = gmem[CTRL_TAU] * 0.001;
     (tau_s < 0.05 || tau_s > 30) ? tau_s = 1.0;
-    avg_k = 1 - exp(-1 * (hop / srate) / tau_s);
+    avg_k = 1 - exp(-1 * (advance / srate) / tau_s);
 
     blocks += 1;
     gmem[base + H_SRATE]  = srate;
@@ -1996,6 +2074,11 @@ out_pin:right
     );
     vis_active ? (
       vbase = VIS_SLOT_BASE + vis_slot * VIS_SLOT_STRIDE;
+      // Per-track K-weighted loudness (see vl_init_filters()/vl_reset()
+      // above) -- recompute the filter coefficients and the 100ms window
+      // length whenever the sample rate changes, same check the master
+      // bus's own @block makes for its identical filters.
+      srate != vl_last_sr ? ( vl_init_filters(); vl_last_sr = srate; );
       vis_slot != vis_slotn ? (
         // Slot just claimed (or moved): the header at the new address
         // needs writing now, not on the next FFT frame, or a caller
@@ -2334,6 +2417,44 @@ out_pin:right
     // COLLISIONS: each channel's level, for where the track sits
     cv_active ? ( col_l += spl0 * spl0; col_r += spl1 * spl1; col_n += 1; );
 
+    //-- per-track K-weighted loudness (LUFS feed-groups) --------------
+    //   Reads spl0/spl1 directly, before the alignment delay below
+    //   substitutes a delayed value into the LOCAL `m` for the scope --
+    //   this is its own measurement, not the scope's. See the
+    //   vl_init_filters()/vl_reset() comment above for the full design.
+    vis_active ? (
+      vl_l1 = vl_f1b0*spl0 + vl_f1b1*vl_f1p1_l + vl_f1b2*vl_f1p2_l - vl_f1a1*vl_f1y1_l - vl_f1a2*vl_f1y2_l;
+      vl_f1p2_l = vl_f1p1_l; vl_f1p1_l = spl0; vl_f1y2_l = vl_f1y1_l; vl_f1y1_l = vl_l1;
+      vl_lk_l = vl_f2b0*vl_l1 + vl_f2b1*vl_f2p1_l + vl_f2b2*vl_f2p2_l - vl_f2a1*vl_f2y1_l - vl_f2a2*vl_f2y2_l;
+      vl_f2p2_l = vl_f2p1_l; vl_f2p1_l = vl_l1; vl_f2y2_l = vl_f2y1_l; vl_f2y1_l = vl_lk_l;
+
+      vl_r1 = vl_f1b0*spl1 + vl_f1b1*vl_f1p1_r + vl_f1b2*vl_f1p2_r - vl_f1a1*vl_f1y1_r - vl_f1a2*vl_f1y2_r;
+      vl_f1p2_r = vl_f1p1_r; vl_f1p1_r = spl1; vl_f1y2_r = vl_f1y1_r; vl_f1y1_r = vl_r1;
+      vl_rk_r = vl_f2b0*vl_r1 + vl_f2b1*vl_f2p1_r + vl_f2b2*vl_f2p2_r - vl_f2a1*vl_f2y1_r - vl_f2a2*vl_f2y2_r;
+      vl_f2p2_r = vl_f2p1_r; vl_f2p1_r = vl_r1; vl_f2y2_r = vl_f2y1_r; vl_f2y1_r = vl_rk_r;
+
+      vl_lval += vl_lk_l * vl_lk_l + vl_rk_r * vl_rk_r;
+
+      (vl_win_pos += 1) >= vl_win_len ? (
+        vl_win_pos = 0;
+
+        vl_prev  = vl_buf[vl_cur];   vl_buf[vl_cur]   = vl_lval;
+        vl_prev2 = vl_buf2[vl_cur2]; vl_buf2[vl_cur2] = vl_lval;
+        (vl_cur  += 1) >= vl_m_win ? vl_cur  = 0;
+        (vl_cur2 += 1) >= vl_s_win ? vl_cur2 = 0;
+
+        vl_m_sum += (vl_lval - vl_prev)  * vl_i_win;
+        vl_s_sum += (vl_lval - vl_prev2) * vl_i_win2;
+        vl_lval = 0;
+
+        vl_m_db = (vl_m_sum > 0) ? (-0.691 + log(vl_m_sum) * 10 / log(10)) : -144;
+        vl_s_db = (vl_s_sum > 0) ? (-0.691 + log(vl_s_sum) * 10 / log(10)) : -144;
+
+        gmem[vbase + VIS_H_LUFS_M] = vl_m_db;
+        gmem[vbase + VIS_H_LUFS_S] = vl_s_db;
+      );
+    );
+
     //-- the alignment delay ------------------------------------------
     //   Pre probe only. Without it, column N of one probe and column N of
     //   the other hold audio taken at different moments, and on a transient
@@ -2614,7 +2735,12 @@ out_pin:right
       cv_active ? ( cvs_seq += 1; gmem[cbase] = cvs_seq; );
       prs_active ? ( prs_seq += 1; gmem[pbase] = prs_seq; );
 
-      memcpy(BUF_ACC, BUF_ACC + hop, hop);
+      // Retain the last `hop` samples (the overlapped tail) and shift them
+      // to the front -- the source offset is `advance` (= fftsz - hop,
+      // the real refresh period), not `hop` itself: the two only coincide
+      // at exactly 50% overlap, which is no longer a safe assumption now
+      // that `hop`/`advance` can be set to any ratio (see reconfigure).
+      memcpy(BUF_ACC, BUF_ACC + advance, hop);
       fill = hop;
     );
   );

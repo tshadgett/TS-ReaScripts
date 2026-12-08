@@ -2,11 +2,17 @@
 -- @title TS_TrackAnalyser
 -- @description Track Analyser -- measured response over the spectrum, over dynamics
 -- @author Tim Shadgett
--- @version 2.7.6
+-- @version 2.8.0
 -- @changelog
---  TS_TrackProbe 2.10.0: the first probe also measures what comes into
---  it, for ChannelView 4.8.0's instrument meter. Reopen a project after
---  updating.
+--  Pre/post alignment is measured, not just taken from the FX's own pdc:
+--  a plugin reporting 0 (or the wrong figure) while its real delay is
+--  anything but used to drift the waveform and the measured GR trace out
+--  of time with each other, slowly, instead of sitting off by a fixed
+--  amount. Found from the audio the probes already publish, the same way
+--  ChannelView's taps stopped trusting pdc.
+--  TS_TrackProbe 2.11.0: refreshes every 20 ms (was ~46 ms), on the same
+--  timeline grid as TS_Visualizer, and measures per-track loudness for
+--  TS_Visualizer Modular's LUFS feed groups.
 -- @about
 --  # Track Analyser
 --
@@ -986,6 +992,19 @@ local chainSig   = nil    -- what the chain looked like at the last look
 local lagCheckedAt = 0
 local rigLag     = 0      -- samples of latency reported by the FX between
                           -- the probes; the pre probe delays itself by it
+-- RESIDUAL alignment, in COLUMNS, on top of rigLag: self-reported pdc is
+-- not always the plugin's real delay (ChannelView's taps hit this first,
+-- with a de-esser reporting 0 while its real delay smeared the span's
+-- reduction across the whole spectrum -- cv22q). Measured the same way,
+-- from the audio the probes already publish, rather than trusted from
+-- the FX: a cross-correlation between the pre and post rings, once a
+-- second, moved only once it is found twice running (preAlignLastK) and
+-- only for a real change (0.25 col = 0.5 ms). 0 until the window has
+-- enough signal to say.
+local preAlignCols   = 0
+local preAlignStable = nil
+local preAlignLastK  = nil
+local preAlignCorr   = 0
 local grShape    = {}     -- reused, so the trace allocates nothing a frame
 local grScratch  = {}
 local nextScan   = 0
@@ -1340,6 +1359,7 @@ end
 local function setUpRig(tr, keepPre, keepPost)
   rigTrack, rig, rigNote, rigNeedsProbes = tr, nil, nil, false
   rigLag = 0
+  preAlignCols, preAlignStable, preAlignLastK, preAlignCorr = 0, nil, nil, 0
   clearState(keepPre ~= nil)
   if not tr then rigNote = "No track selected." return end
   local found, why = TA.find(tr)
@@ -1648,6 +1668,126 @@ local function pumpScope(which, base)
     guard = guard + 1
   end
   sc.cur = cur
+end
+
+----------------------------------------------------------
+-- pre/post alignment, measured
+--
+-- The pre probe delays its own capture by rigLag (chainLatency's sum of
+-- pdc) so that the same ring index means the same instant on both scopes
+-- -- the waveform, and GR.shape's span, both just read pre[i] against
+-- post[i]. When pdc under-reports -- a plugin answering 0 while its real
+-- delay is anything but -- that stops being true, slowly: the two rings
+-- are written at unequal rates (REAPER's own scheduling, not this fix's
+-- business) and the gap between them drifts rather than sitting at a
+-- fixed offset.
+--
+-- So the gap is measured instead of assumed, the same way ChannelView's
+-- taps stopped trusting a plugin's own pdc (cv22q): the post ring is the
+-- reference, and the pre ring -- already shifted by whatever rigLag
+-- currently is -- is searched, column by column, for the extra shift
+-- (the residual still owed) that makes its envelope best match post's.
+-- best_lag is the same coarse-then-fine Pearson search TS_CV_Trace.lua
+-- uses for a tap's own input/output lag; copied rather than shared, same
+-- as TS_TA_ProbeLink.lua and TS_CV_ProbeLink.lua (the two packages
+-- install apart).
+local ALIGN_COLS, ALIGN_MIN = 750, 0.4
+-- Symmetric: what's found is the pdc-sum's own error PLUS whatever the two
+-- probes' own cur counters have drifted apart by since they last reset
+-- together (every chain edit, via the shared epoch), and that drift can
+-- run either way depending on which probe happened to fall behind.
+local ALIGN_LO, ALIGN_HI = -1200, 1200
+local preAlignT = 0
+
+local function envAt(sc, i, floor)
+  local c = sc.cols[i]
+  if not c then return nil end
+  local v = math.max(-(c[1] or 0), c[2] or 0)
+  return v > floor and (20 * math.log(v, 10)) or nil
+end
+
+-- The delay k (ALIGN_LO..ALIGN_HI columns) at which b_at(j + k) best
+-- matches a[j], by Pearson correlation over every column both have.
+local function best_lag(a, b_at, k_lo, k_hi)
+  local most = 0
+  local function corr_at(k, stride)
+    local n, sx, sy, sxx, syy, sxy = 0, 0, 0, 0, 0, 0
+    for j, x in pairs(a) do
+      if j % stride == 0 then
+        local y = b_at(j + k)
+        if y then
+          n = n + 1; sx = sx + x; sy = sy + y
+          sxx = sxx + x * x; syy = syy + y * y; sxy = sxy + x * y
+        end
+      end
+    end
+    if stride == 1 and n > most then most = n end
+    if n < 80 / stride then return nil end
+    local vx, vy = n * sxx - sx * sx, n * syy - sy * sy
+    if vx <= 1e-9 or vy <= 1e-9 then return nil end
+    return (n * sxy - sx * sy) / math.sqrt(vx * vy)
+  end
+  local best, bk = -2, nil
+  for k = k_lo, k_hi, 4 do
+    local c = corr_at(k, 3)
+    if c and c > best then best, bk = c, k end
+  end
+  if not bk then corr_at(k_lo, 1); return nil, best, most end
+  local c0 = bk
+  best, bk = -2, nil
+  for k = math.max(k_lo, c0 - 4), math.min(k_hi, c0 + 4) do
+    local c = corr_at(k, 1)
+    if c and c > best then best, bk = c, k end
+  end
+  return bk, best, most, corr_at
+end
+
+-- Looks once a second, while there is a pre and a post ring to compare.
+-- Moves preAlignCols only once the same integer k turns up twice running,
+-- and even then only for a change bigger than a quarter column (0.5 ms
+-- at the probe's own 2 ms slice) -- a column's wobble should not retime
+-- the trace.
+local function measurePreAlign()
+  if not (rig and rig.pre and rig.post) then return end
+  if scope.pre.len < 16 or scope.post.len < 16 then return end
+  if scope.pre.cur < 0 or scope.post.cur < 0 then return end
+  local now = r.time_precise()
+  if now - preAlignT < 1 then return end
+  preAlignT = now
+  -- Both read off the SAME anchor (post.cur) at the SAME shared index,
+  -- the one drawWave and GR.shape already assume lines up -- not each
+  -- ring's own cur, which is exactly the pair that drifts apart. k comes
+  -- out in that shared index's own units, ready to subtract wherever
+  -- a pre column is read against a post one at "the same" index.
+  local anchor = scope.post.cur
+  local out, any = {}, 0
+  for j = 0, ALIGN_COLS - 1 do
+    local v = envAt(scope.post, (anchor - j) % scope.post.len, 0.003)
+    if v then out[j] = v; any = any + 1 end
+  end
+  if any < 100 then preAlignCorr = 0; return end
+  local function b_at(jj)
+    return envAt(scope.pre, (anchor - jj) % scope.pre.len, 0.0001)
+  end
+  local k, corr, _, corr_at = best_lag(out, b_at, ALIGN_LO, ALIGN_HI)
+  if not k or not corr or corr < ALIGN_MIN then preAlignCorr = corr or 0; return end
+  -- between columns: the peak of a parabola through the best and its
+  -- neighbours
+  local frac = 0
+  local a, c = corr_at(k - 1, 1), corr_at(k + 1, 1)
+  if a and c then
+    local den = a - 2 * corr + c
+    if den < -1e-9 then frac = math.max(-0.5, math.min(0.5, 0.5 * (a - c) / den)) end
+  end
+  local kf = k + frac
+  preAlignCorr = corr
+  if preAlignLastK and math.abs(preAlignLastK - k) <= 1 then
+    if not preAlignStable or math.abs(preAlignStable - kf) > 0.25 then
+      preAlignStable = kf
+      preAlignCols = math.floor(kf + 0.5)
+    end
+  end
+  preAlignLastK = k
 end
 
 -- Gain reduction only exists at frame rate: the meters are parameters, not
@@ -2392,11 +2532,12 @@ local function drawPanel2(dl, x0, y0, w, h)
   end
 
   ---------------------------------------------------- waveform
-  local function drawWave(sc2, col, a)
+  local function drawWave(sc2, col, a, offset)
     if not ok or total < 4 then return end
+    offset = offset or 0
     local lo, hi = {}, {}
     for k = 0, total - 1 do
-      local c = sc2.cols[(oldest + k) % sc2.len]
+      local c = sc2.cols[(oldest + k - offset) % sc2.len]
       if c then
         local px = math.floor(x0 + (k / total) * wv)
         if not lo[px] or c[1] < lo[px] then lo[px] = c[1] end
@@ -2427,7 +2568,7 @@ local function drawPanel2(dl, x0, y0, w, h)
   -- Same reason as the pre spectrum: the ring stops being filled when
   -- there is no pre probe, it does not empty.
   if S.showPreWave and rig and rig.pre then
-    drawWave(scope.pre, S.cWavePre, 0.55)
+    drawWave(scope.pre, S.cWavePre, 0.55, preAlignCols)
   end
   drawWave(scope.post, S.cWavePost, 0.80)
 
@@ -2552,7 +2693,7 @@ local function drawPanel2(dl, x0, y0, w, h)
     local grOut, grLive = nil, 0
     if nbg >= 4 and pnbg == nbg then
       grOut, grLive = GR.shape(pre.cols, sc.cols, sc.len, oldest, total, nbg,
-                               grShape, grScratch)
+                               grShape, grScratch, preAlignCols)
     end
 
     -- THE SHAPE IS MEASURED; THE SCALE AND LEVEL ARE WHAT THE PLUGINS REPORT.
@@ -2935,6 +3076,7 @@ local function frame()
       scope.pre.cols, scope.pre.cur, scope.pre.len = {}, -1, 0
     end
     pumpScope("post", G.POST_BASE)
+    measurePreAlign()
     -- The probes report the real sample rate once they are publishing, and
     -- the FFT size and the scope slice both follow it.
     applyAnalysis(false)

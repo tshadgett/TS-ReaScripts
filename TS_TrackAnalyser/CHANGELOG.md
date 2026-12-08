@@ -1,5 +1,33 @@
 # Track Analyser — changelog
 
+## 2.8.0 — measured pre/post alignment; TS_TrackProbe 2.11.0
+
+- **Fixed:** the waveform and the measured GR trace drifted out of time
+  with each other on chains where an FX under-reports its own latency
+  (`pdc`) — a zero-latency claim from a plugin that is anything but,
+  which drifted rather than sitting off by a fixed amount, since it is
+  REAPER's own per-block scheduling of the two probes that disagrees,
+  not a single wrong number. Alignment is now measured from the audio
+  the probes already publish — a cross-correlation between the pre and
+  post rings, re-checked once a second — on top of the existing
+  `pdc`-sum, the same way ChannelView's taps stopped trusting a plugin's
+  self-reported delay (see TS_ChannelView's cv22q). `pdc` still sets the
+  probe's own delay line; this corrects the residual in TS_TA_GR.lua's
+  span and the drawn waveform only.
+- **TS_TrackProbe 2.11.0:**
+  - A new spectrum frame every 20 ms instead of every half FFT (~46 ms at
+    44.1 kHz), for Collisions, PRS and the Visualizer alike; smoothing
+    times are unchanged. Costs a little more CPU, only on probes that are
+    publishing or watched.
+  - Frames start on the project timeline's grid, the same one
+    TS_Visualizer 3.0.0's JSFX uses, so per-track overlays line up with
+    the master however late a probe was armed. The first frame after a
+    restart never holds audio from before it.
+  - Momentary and short-term loudness (K-weighted, BS.1770 windows) for
+    the track the Visualizer watches, for TS_Visualizer Modular's LUFS
+    feed groups.
+  - Reopen a project after updating, so the new probe runs.
+
 ## 2.7.6 — TS_TrackProbe 2.10.0
 
 - **TS_TrackProbe 2.10.0:** the first probe of a pair also measures what
