@@ -1,13 +1,16 @@
 -- @description TS_DrumToolbox - offline drum detection, bleed control, replacement, gate and noise for the whole kit
 -- @author Tim Shadgett
--- @version 1.0.8
+-- @version 1.0.9
 -- @changelog
---   Detect: each hit is marked at its own start. The bright click a hit
---   is found by can come a little after the stick's first contact; the
---   marker now goes back to where the hit leaves the line (not into
---   another drum's bleed or the ring of the hit before). On a test song,
---   snare markers within 0.25 ms of the start went from 13% to 98%.
---   Re-detect a drum to get the new markers.
+--   Detect: hit markers go to where the hit leaves the line - the zero
+--   crossing at the start of its first swing - checked sample by sample
+--   on a forum user's snare (thanks Ville) and a test song.
+--   - Fixed: 1.0.8's walk back to a slow start could be cancelled, leaving
+--     those markers ~0.7 ms late.
+--   - Small wiggles just before a hit no longer pull its marker early; a
+--     slow swell into a hit is passed over for the sharp start.
+--   Re-detect a drum to get the new markers (markers you placed by hand
+--   are kept).
 -- @provides
 --   [nomain] TS_DrumToolbox_core.lua
 --   [nomain] TS_DT_Edition.lua

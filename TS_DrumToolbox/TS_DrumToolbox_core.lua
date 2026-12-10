@@ -55,7 +55,7 @@ end
 local r = reaper
 local DT = {}
 
-DT.VERSION   = "1.0.8"
+DT.VERSION   = "1.0.9"
 DT.ED = require("TS_DT_Edition")   -- Standard, or with Pro (DT.ED.PRO)
 DT.NS        = "TS_DrumToolbox"
 DT.PREFIX    = "DT"
@@ -85,6 +85,9 @@ DT.ONSET_BACK = true
 DT.ONSET_BACK_DB = 12   -- the hit's start: within this of its peak (bleed ahead of it is quieter)
 DT.ONSET_BACK_MS = 3    -- at most this far back from the click
 DT.ONSET_JUMP_DB = 10  -- ... to where the level jumps by this much
+DT.ONSET_SWING = 0.33  -- then down that swing while over this much of where it reached the hit's level
+DT.ONSET_SHARP = 0.05  -- a start rises at least this much of the peak in its first 0.1 ms
+DT.ONSET_CROSS_MS = 0.1 -- then back to its zero crossing, if that's within this
 DT.BLOCK     = 65536    -- samples per channel read at a time in pass 1
 DT.SCAN_SR   = 48000    -- pass 1 reads at most this rate (REAPER resamples); finding
                         -- candidates doesn't need more, measuring uses the full rate
@@ -1041,13 +1044,13 @@ local function measure(acc, sr, nch, cand_t, fdb, nxt, p, buf, prv, rise_t)
       end
     end
     on = found or on
-    -- then back to the hit's own start. The bright click can come a little
+    -- then to the hit's own start. The bright click can come a little
     -- after the stick's first contact: the waveform is already well away
     -- from the line, rising or ringing, before the crack. First in 0.25 ms
     -- steps while the hit stays within ONSET_BACK_DB of its peak (bleed
     -- from a drum just before it is far quieter), at most ONSET_BACK_MS;
-    -- then sample by sample down that first swing to where it leaves the
-    -- line (the noise just before it).
+    -- then sample by sample down that first swing (the first to reach the
+    -- hit's level) to where it leaves the line (the noise just before it).
     if DT.ONSET_BACK and found then
       local cs = math.max(1, math.floor(0.00025 * sr))
       local thr = pk * undb(-DT.ONSET_BACK_DB)
@@ -1064,26 +1067,83 @@ local function measure(acc, sr, nch, cand_t, fdb, nxt, p, buf, prv, rise_t)
         j = j - cs
       end
       -- only to a real start: the level must jump there (by ONSET_JUMP_DB),
-      -- not run on back into the ring of the hit before
-      if s < on and (not ended or colmax(s - cs, s - 1) > colmax(s, s + cs - 1) * undb(-DT.ONSET_JUMP_DB)) then s = on end
-      -- the first sample of it that reaches the hit's level
+      -- not run on back into the ring of the hit before. (Measured against
+      -- 0.25-0.5 ms before: the column just before can hold the jump's foot.)
+      if s < on and (not ended or colmax(s - 2 * cs, s - cs - 1) > colmax(s, s + cs - 1) * undb(-DT.ONSET_JUMP_DB)) then s = on end
+      -- the first sample of it that reaches the hit's level. Up to 1 ms
+      -- after the click too: a click's start can sit on small wiggles just
+      -- before the hit's first real swing (then the marker moves later)
       local k = on
-      for i = s, on do local a = x[i]; if a < 0 then a = -a end; if a >= thr then k = i; break end end
+      for i = s, math.min(n, on + math.floor(0.001 * sr)) do
+        local a = x[i]; if a < 0 then a = -a end
+        if a >= thr then k = i; break end
+      end
       -- the noise just before: what the swing has to stand over
       local nz = 0
       for i = math.max(1, k - math.floor(0.0015 * sr)), k - math.floor(0.0005 * sr) do
         local a = x[i]; if a < 0 then a = -a end; if a > nz then nz = a end
       end
-      -- down the swing: same side of the line, getting smaller, over the noise
+      -- down the swing: same side of the line, over the noise and over
+      -- ONSET_SWING of where it reached the hit's level. Small dips on the
+      -- way (a step up to a plateau, then a climb) are walked through; a
+      -- low ring of the same side before the hit stays under the floor.
       local pos = x[k] >= 0
+      local k_hit = k
+      local ka = x[k]; if ka < 0 then ka = -ka end
+      local fl = math.max(nz, ka * DT.ONSET_SWING)
+      local dip, prev = nil, ka
       while k - 1 >= lim do
-        local a, b = x[k - 1], x[k]
+        local a = x[k - 1]
         if (a >= 0) ~= pos then break end
-        if a < 0 then a, b = -a, -b end
-        if a <= nz or a > b * 1.05 + 1e-9 then break end
+        if a < 0 then a = -a end
+        if a <= fl then break end
+        if not dip and a > prev * 1.02 then dip = k end   -- past a dip: the steep part ends here
+        prev = a
         k = k - 1
       end
-      if k < on then on = k end
+      -- a start is a sharp departure. If the walk went on past a dip into
+      -- a slow swell (rising under ONSET_SHARP of the peak in 0.1 ms), the
+      -- swell isn't the hit: back to where the steep part began
+      if dip then
+        local w = math.max(1, math.floor(0.0001 * sr))
+        local function rise(i)
+          local a0, a1 = x[i], x[math.min(n, i + w)]
+          if a0 < 0 then a0 = -a0 end
+          if a1 < 0 then a1 = -a1 end
+          return a1 - a0
+        end
+        if rise(k) < pk * DT.ONSET_SHARP then
+          -- forward from the dip to where the steep part takes off
+          local k2 = dip
+          for i = dip, k_hit do if rise(i) >= pk * DT.ONSET_SHARP then k2 = i; break end end
+          k = k2
+        end
+      end
+      -- then onto where that swing leaves the line, what the eye calls the
+      -- start: back along its side to the zero crossing (or the noise),
+      -- if that's within ONSET_CROSS_MS - a steep start. (Further back is a
+      -- slow swell into the hit, which stays out.) Of the two samples either
+      -- side of the crossing, the one nearer the line.
+      do
+        local pos2 = x[k] >= 0
+        local j, far = k, math.max(1, k - math.max(1, math.floor(DT.ONSET_CROSS_MS / 1000 * sr)))
+        while j - 1 >= far do
+          local a = x[j - 1]
+          if (a >= 0) ~= pos2 then break end
+          if a < 0 then a = -a end
+          if a <= nz then j = j - 1; break end
+          j = j - 1
+        end
+        local a = x[j]; if a < 0 then a = -a end
+        local at_line = a <= nz
+        if not at_line and j - 1 >= 1 and ((x[j - 1] >= 0) ~= pos2) then
+          at_line = true
+          local b = x[j - 1]; if b < 0 then b = -b end
+          if b < a then j = j - 1 end
+        end
+        if at_line then k = j end
+      end
+      on = k
     end
     if mode == "zero_cross" then
       local floor_i = math.max(1, on - math.floor(0.002 * sr))
