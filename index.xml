@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" commit="ed71a8fce8c50e0c9a5516d60fc8bfa281f04279" name="TS-ReaScripts">
+<index version="1" commit="b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4" name="TS-ReaScripts">
   <category name="TS_ChannelView">
     <reapack name="TS_ChannelView.lua" type="script" desc="ChannelView -- docked channel strip: one editable control panel per plugin">
       <metadata>
@@ -6829,6 +6829,24 @@ Re-detect a drum to get the new markers.]]></changelog>
         <source main="main" file="TS_DrumToolbox_Clear.lua">https://github.com/tshadgett/TS-ReaScripts/raw/61ad688d43e5f88b969a88f15e71cfee917d75fc/TS_DrumToolbox/TS_DrumToolbox_Clear.lua</source>
         <source main="main" file="TS_DrumToolbox_Toggle.lua">https://github.com/tshadgett/TS-ReaScripts/raw/61ad688d43e5f88b969a88f15e71cfee917d75fc/TS_DrumToolbox/TS_DrumToolbox_Toggle.lua</source>
         <source file="TS_DrumToolbox_Guide.pdf">https://github.com/tshadgett/TS-ReaScripts/raw/61ad688d43e5f88b969a88f15e71cfee917d75fc/TS_DrumToolbox/TS_DrumToolbox_Guide.pdf</source>
+      </version>
+      <version name="1.0.9" author="Tim Shadgett" time="2026-12-10T10:41:25Z">
+        <changelog><![CDATA[Detect: hit markers go to where the hit leaves the line - the zero
+crossing at the start of its first swing - checked sample by sample
+on a forum user's snare (thanks Ville) and a test song.
+- Fixed: 1.0.8's walk back to a slow start could be cancelled, leaving
+  those markers ~0.7 ms late.
+- Small wiggles just before a hit no longer pull its marker early; a
+  slow swell into a hit is passed over for the sharp start.
+Re-detect a drum to get the new markers (markers you placed by hand
+are kept).]]></changelog>
+        <source main="main">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox.lua</source>
+        <source file="TS_DrumToolbox_core.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_core.lua</source>
+        <source file="TS_DT_Edition.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DT_Edition.lua</source>
+        <source main="main" file="TS_DrumToolbox_Detect.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Detect.lua</source>
+        <source main="main" file="TS_DrumToolbox_Clear.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Clear.lua</source>
+        <source main="main" file="TS_DrumToolbox_Toggle.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Toggle.lua</source>
+        <source file="TS_DrumToolbox_Guide.pdf">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Guide.pdf</source>
       </version>
     </reapack>
   </category>
