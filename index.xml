@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" commit="b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4" name="TS-ReaScripts">
+<index version="1" commit="335409add8a34746606b835b077ce93f04df5a6d" name="TS-ReaScripts">
   <category name="TS_ChannelView">
     <reapack name="TS_ChannelView.lua" type="script" desc="ChannelView -- docked channel strip: one editable control panel per plugin">
       <metadata>
@@ -6847,6 +6847,22 @@ are kept).]]></changelog>
         <source main="main" file="TS_DrumToolbox_Clear.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Clear.lua</source>
         <source main="main" file="TS_DrumToolbox_Toggle.lua">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Toggle.lua</source>
         <source file="TS_DrumToolbox_Guide.pdf">https://github.com/tshadgett/TS-ReaScripts/raw/b0e5b5cad5d731ad8dc9bd0c771e05aef9cedec4/TS_DrumToolbox/TS_DrumToolbox_Guide.pdf</source>
+      </version>
+      <version name="1.0.10" author="Tim Shadgett" time="2026-12-10T23:30:54Z">
+        <changelog><![CDATA[Detect: Close-up - a hit sample by sample, in its own window. Place
+its marker by hand: drag it (snaps to the zero crossing, or any
+sample) or nudge it with the arrow keys. A placed hit is locked and
+stays exactly there; Back to detected undoes it. Step through all
+hits, the ones to review or the ones placed by hand; zoom +-0.5 to
++-10 ms, with 60 ms around it. Open it with a double-click on a hit,
+Z, or the magnifier by Decide.]]></changelog>
+        <source main="main">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DrumToolbox.lua</source>
+        <source file="TS_DrumToolbox_core.lua">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DrumToolbox_core.lua</source>
+        <source file="TS_DT_Edition.lua">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DT_Edition.lua</source>
+        <source main="main" file="TS_DrumToolbox_Detect.lua">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DrumToolbox_Detect.lua</source>
+        <source main="main" file="TS_DrumToolbox_Clear.lua">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DrumToolbox_Clear.lua</source>
+        <source main="main" file="TS_DrumToolbox_Toggle.lua">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DrumToolbox_Toggle.lua</source>
+        <source file="TS_DrumToolbox_Guide.pdf">https://github.com/tshadgett/TS-ReaScripts/raw/335409add8a34746606b835b077ce93f04df5a6d/TS_DrumToolbox/TS_DrumToolbox_Guide.pdf</source>
       </version>
     </reapack>
   </category>
