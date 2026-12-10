@@ -1,16 +1,14 @@
 -- @description TS_DrumToolbox - offline drum detection, bleed control, replacement, gate and noise for the whole kit
 -- @author Tim Shadgett
--- @version 1.0.9
+-- @version 1.0.10
 -- @changelog
---   Detect: hit markers go to where the hit leaves the line - the zero
---   crossing at the start of its first swing - checked sample by sample
---   on a forum user's snare (thanks Ville) and a test song.
---   - Fixed: 1.0.8's walk back to a slow start could be cancelled, leaving
---     those markers ~0.7 ms late.
---   - Small wiggles just before a hit no longer pull its marker early; a
---     slow swell into a hit is passed over for the sharp start.
---   Re-detect a drum to get the new markers (markers you placed by hand
---   are kept).
+--   Detect: Close-up - a hit sample by sample, in its own window. Place
+--   its marker by hand: drag it (snaps to the zero crossing, or any
+--   sample) or nudge it with the arrow keys. A placed hit is locked and
+--   stays exactly there; Back to detected undoes it. Step through all
+--   hits, the ones to review or the ones placed by hand; zoom +-0.5 to
+--   +-10 ms, with 60 ms around it. Open it with a double-click on a hit,
+--   Z, or the magnifier by Decide.
 -- @provides
 --   [nomain] TS_DrumToolbox_core.lua
 --   [nomain] TS_DT_Edition.lua
@@ -272,6 +270,8 @@ local ICONS = {
   follow = { strokes = { { { 9, 3 }, { 9, 21 } }, { { 12, 12 }, { 21, 12 } }, { { 17.5, 8.5 }, { 21, 12 }, { 17.5, 15.5 } } } },
   -- add a missed hit: a plus on a lane
   add = { strokes = { { { 2, 19 }, { 22, 19 } }, { { 12, 4 }, { 12, 16 } }, { { 6, 10 }, { 18, 10 } } } },
+  -- close-up: a magnifier
+  zoom = { strokes = { arc(10, 10, 6.5, 0, 360, 24), { { 14.8, 14.8 }, { 21, 21 } }, { { 6, 10 }, { 8, 10 }, { 9.5, 7 }, { 11, 13 }, { 12.5, 10 }, { 14, 10 } } } },
   -- clear the hit map: a bin
   clear = { strokes = { { { 4, 6.5 }, { 20, 6.5 } }, { { 9, 6.5 }, { 9.5, 3.5 }, { 14.5, 3.5 }, { 15, 6.5 } },
                         { { 6, 6.5 }, { 7, 20.5 }, { 17, 20.5 }, { 18, 6.5 } }, { { 10, 10 }, { 10, 17 } }, { { 14, 10 }, { 14, 17 } } } },
@@ -2291,7 +2291,8 @@ local function draw_lanes(kit)
     else r.SetEditCurPos(x2t(mx), false, false) end
   end
   if hov and ImGui.IsMouseDoubleClicked(ctx, 0) and not (S.tab == "quant" and UI.qhover) then
-    if hover_hit then audition(kit, hover_hit, false)
+    if hover_hit and S.tab == "detect" then UI.cu_open(hover_hit)
+    elseif hover_hit then audition(kit, hover_hit, false)
     else
       for _, l in ipairs(lanes) do
         if l.tall and my >= l.y and my < l.y + l.h then add_hit_at(l.e, x2t(mx)) end
@@ -2425,6 +2426,7 @@ local function lane_keys(kit)
   if key("Key_Enter") then audition(kit, h, false) end
   if key("Key_L") then if S.aud then aud_restore() else audition(kit, h, true) end end
   if S.tab == "detect" then
+    if key("Key_Z") then UI.cu_open(h) end
     if key("Key_K") then keep_hit(h) end
     if key("Key_Delete") then delete_hit(h) end
     if key("Key_B") then
@@ -2486,6 +2488,253 @@ function UI.draw_bleed(kit)
   if ImGui.SmallButton(ctx, "Back to hits##bl_back") then S.sel_bleed = nil end
 end
 
+-- ---- the close-up: one hit at sample level, placed by hand ----------
+-- Its own window, following the selected hit. Drag the marker (snapping
+-- to the zero crossing, or any sample), nudge it a sample at a time, step
+-- through the drum's hits. A marker placed here is locked and stays where
+-- it's put; Back to detected undoes it.
+UI.CU_ZOOM = { { 0.0005, "±0.5 ms" }, { 0.002, "±2 ms" }, { 0.010, "±10 ms" } }
+UI.CU_CTX = 0.060
+function UI.cu_open(h)
+  local o = UI.cu or {}
+  UI.cu = { zoom = o.zoom or 2, snap = o.snap or "cross", filter = o.filter or "all", focus = true }
+  if h then select_hit(h, true) end
+end
+
+-- (open on a track's hit at project time t)
+function UI.cu_open_at(track, t)
+  UI.cu_open(nil)
+  S.sel = { track = track, proj = t, state = -1 }
+end
+
+-- the drum's hits the close-up steps through
+function UI.cu_list(h)
+  local f = UI.cu.filter
+  local out = {}
+  for _, x in ipairs(h.lane.hitlist or {}) do
+    if f == "all" or (f == "review" and DT.needs_review(x)) or (f == "hand" and (x.dp or x.manual)) or x == h then out[#out + 1] = x end
+  end
+  return out
+end
+
+function UI.cu_step(h, d)
+  local list = UI.cu_list(h)
+  for i, x in ipairs(list) do
+    if x == h then
+      local y = list[i + d]
+      if y then select_hit(y, true) end
+      return
+    end
+  end
+end
+
+-- place the selected hit at source position sp (an undo point), and keep
+-- it selected where it now is
+function UI.cu_place(h, a, sp, label)
+  r.Undo_BeginBlock2(0)
+  local got = sp and DT.place_hit(h, sp) or DT.unplace_hit(h)
+  r.Undo_EndBlock2(0, "TS DrumToolbox: " .. (label or "place a hit by hand"), -1)
+  r.UpdateArrange()
+  if got then
+    local at = a.tk.pos + DT.src_to_item(a.tk, got)
+    invalidate(); kit_now()
+    S.sel = { track = h.lane.track, proj = at, state = -1 }
+    UI.cu.a = nil
+  end
+end
+
+function UI.cu_window(kit)
+  local cu = UI.cu
+  if not cu then return end
+  ImGui.SetNextWindowSize(ctx, 820, 470, K("Cond_FirstUseEver") or 4)
+  if cu.focus then ImGui.SetNextWindowFocus(ctx); cu.focus = nil end
+  local h = sel_hit()
+  local visible, open = ImGui.Begin(ctx, "Close-up" .. (h and (" · " .. h.lane.name) or "") .. "###TS_DT_cu", true)
+  if visible then
+    if not h then
+      ImGui.TextDisabled(ctx, "Pick a hit in the lanes (or N for the next to review): it shows here, sample by sample.")
+    else
+      UI.cu_draw(kit, h)
+    end
+    ImGui.End(ctx)
+  end
+  if not open then UI.cu = nil end
+end
+
+function UI.cu_draw(kit, h)
+  local cu = UI.cu
+  local key_srcpos = tostring(h.take) .. "@" .. string.format("%.7f", h.srcpos)
+  if not cu.a or cu.akey ~= key_srcpos then
+    cu.a, cu.akey = DT.hit_audio(h, UI.CU_CTX), key_srcpos
+  end
+  local a = cu.a
+  if not a then ImGui.TextDisabled(ctx, "Can't read this hit's audio."); return end
+  local x, sr, i0 = a.x, a.sr, a.i0
+  local list = UI.cu_list(h)
+  local k = 1
+  for i, y in ipairs(list) do if y == h then k = i end end
+
+  -- header: step through, which hits
+  if icon_button("##cu_prev", "prev", "Previous hit (,)", nil, 24) then UI.cu_step(h, -1) end
+  ImGui.SameLine(ctx, 0, 4)
+  ImGui.AlignTextToFramePadding(ctx)
+  ImGui.Text(ctx, string.format("hit %d of %d", k, #list))
+  ImGui.SameLine(ctx, 0, 4)
+  if icon_button("##cu_next", "next", "Next hit (.)", nil, 24) then UI.cu_step(h, 1) end
+  ImGui.SameLine(ctx, 0, 14)
+  for _, f in ipairs({ { "all", "All hits" }, { "review", "To review" }, { "hand", "Placed by hand" } }) do
+    if choice(f[2] .. "##cu_f" .. f[1], cu.filter == f[1], "Step through " .. f[2]:lower() .. " of " .. h.lane.name) then cu.filter = f[1] end
+    ImGui.SameLine(ctx, 0, 2)
+  end
+  ImGui.SameLine(ctx, 0, 14)
+  ImGui.TextDisabled(ctx, "Zoom"); ImGui.SameLine(ctx, 0, 6)
+  for zi, z in ipairs(UI.CU_ZOOM) do
+    if choice(z[2] .. "##cu_z" .. zi, cu.zoom == zi) then cu.zoom = zi end
+    ImGui.SameLine(ctx, 0, 2)
+  end
+  ImGui.NewLine(ctx)
+  ImGui.Text(ctx, string.format("%s  ·  %.4f s", r.format_timestr_pos(h.proj, "", 2), h.proj))
+  ImGui.SameLine(ctx, 0, 12)
+  ImGui.TextDisabled(ctx, string.format("%s%s", h.db and string.format("%.1f dB", h.db) or "",
+    h.dp and "  ·  placed by hand (locked: re-detect keeps it)" or (h.locked and "  ·  locked" or "")))
+
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local W = math.max(300, ImGui.GetContentRegionAvail(ctx))
+
+  -- the context strip: 60 ms either side, this drum's hits, the window
+  local cx0, cy0 = ImGui.GetCursorScreenPos(ctx)
+  local CH = 40
+  ImGui.InvisibleButton(ctx, "##cu_ctx", W, CH)
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "60 ms either side, with " .. h.lane.name .. "'s hits") end
+  ImGui.DrawList_AddRectFilled(dl, cx0, cy0, cx0 + W, cy0 + CH, 0x00000040, 3)
+  local n = #x
+  local cols = math.floor(W / 2)
+  local per = n / cols
+  local peak = 1e-9
+  for i = 1, n do local v = math.abs(x[i]); if v > peak then peak = v end end
+  for c = 0, cols - 1 do
+    local m = 0
+    for i = math.floor(c * per) + 1, math.min(n, math.floor((c + 1) * per)) do local v = math.abs(x[i]); if v > m then m = v end end
+    local hh = (CH / 2 - 3) * m / peak
+    ImGui.DrawList_AddRectFilled(dl, cx0 + c * 2, cy0 + CH / 2 - hh, cx0 + c * 2 + 1.5, cy0 + CH / 2 + hh, COL.dim)
+  end
+  for _, y in ipairs(h.lane.hitlist or {}) do
+    local dt = y.proj - h.proj
+    if math.abs(dt) < UI.CU_CTX then
+      local xx = cx0 + (dt + UI.CU_CTX) / (2 * UI.CU_CTX) * W
+      ImGui.DrawList_AddLine(dl, xx, cy0 + 2, xx, cy0 + CH - 2, y == h and COL.text or COL.hi, 1)
+    end
+  end
+  local zw = UI.CU_ZOOM[cu.zoom][1]
+  local wx = zw / (2 * UI.CU_CTX) * W
+  ImGui.DrawList_AddRect(dl, cx0 + W / 2 - wx, cy0 + 1, cx0 + W / 2 + wx, cy0 + CH - 1, COL.text, 2)
+
+  -- the close-up: every sample
+  ImGui.Dummy(ctx, 0, 4)
+  local vx0, vy0 = ImGui.GetCursorScreenPos(ctx)
+  local VH = math.max(160, select(2, ImGui.GetContentRegionAvail(ctx)) - 40)
+  ImGui.InvisibleButton(ctx, "##cu_view", W, VH)
+  local hov, act = ImGui.IsItemHovered(ctx), ImGui.IsItemActive(ctx)
+  ImGui.DrawList_AddRectFilled(dl, vx0, vy0, vx0 + W, vy0 + VH, 0x00000040, 3)
+  local half = math.floor(zw * sr + 0.5)
+  local ia, ib = math.max(1, i0 - half), math.min(n, i0 + half)
+  local function sx(i) return vx0 + 8 + (i - (i0 - half)) / (2 * half) * (W - 16) end
+  local function xs(px) return (px - vx0 - 8) / (W - 16) * (2 * half) + (i0 - half) end
+  local mid = vy0 + VH / 2
+  local vpk = 1e-9
+  for i = ia, ib do local v = math.abs(x[i]); if v > vpk then vpk = v end end
+  local amp = (VH / 2 - 14) / vpk
+  -- ticks: every 10 samples when there's room, else every millisecond's tenth
+  local step = (W - 16) / (2 * half) >= 3 and 10 or math.max(10, math.floor(sr / 2000 + 0.5) * 10)
+  for i = i0 - math.floor(half / step) * step, i0 + half, step do
+    local xx = sx(i)
+    ImGui.DrawList_AddLine(dl, xx, vy0 + 14, xx, vy0 + VH - 2, i == i0 and 0xffffff30 or 0xffffff12, 1)
+    if i ~= i0 and ((i - i0) / step) % 2 == 0 then
+      ImGui.DrawList_AddText(dl, xx + 2, vy0 + 1, COL.dim, string.format("%+d", i - i0))
+    end
+  end
+  ImGui.DrawList_AddLine(dl, vx0, mid, vx0 + W, mid, COL.dim, 1)
+  local dots = (W - 16) / (2 * half) >= 4
+  local px, py
+  for i = ia, ib do
+    local xx, yy = sx(i), mid - x[i] * amp
+    if px then ImGui.DrawList_AddLine(dl, px, py, xx, yy, ROLE_COL.drum, 1.4) end
+    if dots then ImGui.DrawList_AddCircleFilled(dl, xx, yy, 2, ROLE_COL.drum) end
+    px, py = xx, yy
+  end
+  -- where detection had it (placed by hand), and the marker
+  if h.dp then
+    local di = DT.audio_index(a, h.dp)
+    if di >= ia and di <= ib then
+      local xx = sx(di)
+      for yy = vy0 + 16, vy0 + VH - 4, 6 do ImGui.DrawList_AddLine(dl, xx, yy, xx, yy + 3, COL.accent, 1) end
+      ImGui.DrawList_AddText(dl, xx + 4, vy0 + 16, COL.accent, "detected")
+    end
+  end
+  local mi = i0
+  -- dragging: where it would go (snapped)
+  local mx, my = ImGui.GetMousePos(ctx)
+  local function target(px_)
+    local i = xs(px_)
+    i = math.max(ia, math.min(ib, i))
+    if cu.snap == "cross" then return DT.near_crossing(x, i, 24) end
+    return math.floor(i + 0.5)
+  end
+  if act then cu.drag = target(mx) end
+  if cu.drag then mi = cu.drag end
+  local mcol = h.dp and COL.hi or COL.text
+  local mxp = sx(mi)
+  ImGui.DrawList_AddLine(dl, mxp, vy0 + 12, mxp, vy0 + VH - 2, mcol, 2)
+  ImGui.DrawList_AddTriangleFilled(dl, mxp - 6, vy0 + 6, mxp + 6, vy0 + 6, mxp, vy0 + 13, mcol)
+  if x[mi] then ImGui.DrawList_AddCircle(dl, mxp, mid - x[mi] * amp, 4.5, mcol, 0, 1.5) end
+  if hov and not act then
+    ImGui.SetMouseCursor(ctx, K("MouseCursor_ResizeEW") or 4)
+    ImGui.SetTooltip(ctx, "Drag the marker to where the hit starts (" .. (cu.snap == "cross" and "snaps to the zero crossing" or "any sample")
+      .. ")\n← → one sample, Shift ten; , . previous / next hit")
+  end
+  if cu.drag and not act then
+    local d = cu.drag; cu.drag = nil
+    if d ~= i0 then UI.cu_place(h, a, DT.audio_src(a, d)); return end
+  end
+  ImGui.DrawList_AddText(dl, vx0 + 6, vy0 + VH - 16, COL.dim,
+    string.format("%d samples either side (%.1f ms)  ·  %d Hz", half, zw * 1000, math.floor(sr + 0.5)))
+
+  -- the row under it
+  ImGui.Dummy(ctx, 0, 2)
+  ImGui.AlignTextToFramePadding(ctx); ImGui.TextDisabled(ctx, "Drag snaps to"); ImGui.SameLine(ctx, 0, 6)
+  if choice("Zero crossing##cu_sc", cu.snap == "cross", "Where the hit leaves the line") then cu.snap = "cross" end
+  ImGui.SameLine(ctx, 0, 2)
+  if choice("Sample##cu_ss", cu.snap == "sample", "Any sample") then cu.snap = "sample" end
+  ImGui.SameLine(ctx, 0, 16)
+  if icon_button("##cu_hear", "play", "Hear it (Space)", S.aud and "main" or nil, 24) then
+    if S.aud then aud_restore() else audition(kit, h, false) end
+  end
+  ImGui.SameLine(ctx, 0, 8)
+  ImGui.BeginDisabled(ctx, not h.dp)
+  if ImGui.Button(ctx, "Back to detected##cu_back") then UI.cu_place(h, a, nil, "back to detected"); return end
+  ImGui.EndDisabled(ctx)
+  if ImGui.IsItemHovered(ctx, K("HoveredFlags_AllowWhenDisabled") or 0) then
+    ImGui.SetTooltip(ctx, h.dp and "Where detection put it (Backspace) - unlocked again" or "Not placed by hand")
+  end
+  ImGui.SameLine(ctx, 0, 8)
+  if icon_button("##cu_del", "clear", "Delete the hit (Del)", nil, 24) then delete_hit(h); return end
+
+  -- keys, while this window has focus
+  if ImGui.IsWindowFocused(ctx) and not ImGui.IsAnyItemActive(ctx) then
+    local function key(name, rep) local kk = K(name); return kk and ImGui.IsKeyPressed(ctx, kk, rep) end
+    local shift = ImGui.IsKeyDown(ctx, K("Mod_Shift") or 0)
+    local d = 0
+    if key("Key_LeftArrow", true) then d = shift and -10 or -1 end
+    if key("Key_RightArrow", true) then d = shift and 10 or 1 end
+    if d ~= 0 then UI.cu_place(h, a, DT.audio_src(a, i0 + d), "nudge a hit"); return end
+    if key("Key_Comma") then UI.cu_step(h, -1) end
+    if key("Key_Period") then UI.cu_step(h, 1) end
+    if key("Key_Space") then if S.aud then aud_restore() else audition(kit, h, false) end end
+    if key("Key_Backspace") and h.dp then UI.cu_place(h, a, nil, "back to detected"); return end
+    if key("Key_Delete") then delete_hit(h) end
+  end
+end
+
 local function draw_selected(kit)
   if S.sel_bleed then UI.draw_bleed(kit) return end
   local h = sel_hit()
@@ -2530,6 +2779,10 @@ local function draw_selected(kit)
   end
   ImGui.SameLine(ctx)
   if icon_button("##del", "clear", "Delete the hit (Del)", nil, 26) and h then delete_hit(h) end
+  ImGui.SameLine(ctx)
+  if icon_button("##closeup", "zoom", "Close-up: every sample, place it by hand (Z, or double-click the hit)", UI.cu and "main" or nil, 26) and h then
+    if UI.cu then UI.cu = nil else UI.cu_open(h) end
+  end
   ImGui.EndDisabled(ctx)
   ImGui.SameLine(ctx, 0, 14)
   if icon_button("##prev", "prev", "Previous to review (P)" .. (S.focus and " on this lane" or ""), nil, 26) then step_review(-1) end
@@ -2554,7 +2807,7 @@ local function draw_selected(kit)
   -- listen
   ImGui.SameLine(ctx, 0, 24); UI.sub("Listen"); ImGui.SameLine(ctx, 0, 10)
   ImGui.BeginDisabled(ctx, not h and not S.aud)
-  if icon_button("##hear", "play", "Hear the hit (Enter, or double-click it)", S.aud and not S.aud.loop and "main" or nil, 26) then
+  if icon_button("##hear", "play", "Hear the hit (Enter)", S.aud and not S.aud.loop and "main" or nil, 26) then
     if S.aud then aud_restore() elseif h then audition(kit, h, false) end
   end
   ImGui.SameLine(ctx)
@@ -3824,6 +4077,7 @@ local function loop()
     draw_tabs()
     ImGui.End(ctx)
   end
+  if visible then UI.cu_window(cache.kit or {}) end
 --@pro TS_DT_Pro_Window.lua:15
   pop_style()
 

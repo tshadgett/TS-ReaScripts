@@ -55,7 +55,7 @@ end
 local r = reaper
 local DT = {}
 
-DT.VERSION   = "1.0.9"
+DT.VERSION   = "1.0.10"
 DT.ED = require("TS_DT_Edition")   -- Standard, or with Pro (DT.ED.PRO)
 DT.NS        = "TS_DrumToolbox"
 DT.PREFIX    = "DT"
@@ -210,9 +210,9 @@ local function side_encode(entries)
   for _, e in ipairs(entries) do
     local h = e.hit
     local function f(v, fmt) return v and string.format(fmt, v) or "" end
-    out[#out + 1] = string.format("%.6f,%s,%s,%s,%s,%s,%s,%s", e.srcpos, f(h.db, "%.1f"), f(h.c, "%.2f"),
+    out[#out + 1] = string.format("%.6f,%s,%s,%s,%s,%s,%s,%s%s", e.srcpos, f(h.db, "%.1f"), f(h.c, "%.2f"),
       f(h.dec, "%.0f"), f(h.po, "%.3f"), (h.locked and "L" or "") .. (h.manual and "M" or ""),
-      f(h.tilt, "%.1f"), ((h.from or ""):gsub("[,;]", " ")))
+      f(h.tilt, "%.1f"), ((h.from or ""):gsub("[,;]", " ")), h.dp and string.format(",%.7f", h.dp) or "")
   end
   return table.concat(out, ";")
 end
@@ -227,7 +227,8 @@ local function side_decode(s)
     if sp then
       list[#list + 1] = { s = sp, db = tonumber(f[2]), c = tonumber(f[3]), dec = tonumber(f[4]), po = tonumber(f[5]),
                           L = (f[6] or ""):find("L", 1, true) ~= nil, M = (f[6] or ""):find("M", 1, true) ~= nil,
-                          tilt = tonumber(f[7] or ""), from = (f[8] and f[8] ~= "") and f[8] or nil }
+                          tilt = tonumber(f[7] or ""), from = (f[8] and f[8] ~= "") and f[8] or nil,
+                          dp = tonumber(f[9] or "") }
     end
   end
   table.sort(list, function(a, b) return a.s < b.s end)
@@ -732,7 +733,7 @@ local function take_hits(take)
         h.level_only = nil
         local e = side_match(side, srcpos)
         if e then
-          h.c, h.dec, h.po, h.locked, h.manual, h.tilt = e.c, e.dec, e.po, e.L or nil, e.M or nil, e.tilt
+          h.c, h.dec, h.po, h.locked, h.manual, h.tilt, h.dp = e.c, e.dec, e.po, e.L or nil, e.M or nil, e.tilt, e.dp
           if e.db and math.abs(e.db - h.db) > 0.05 then h.edited = true; h.locked = true end
         else
           h.manual, h.locked, h.moved = true, true, true
@@ -1254,7 +1255,7 @@ function DT.update_hit(hit)
   local entries = take_hits(hit.take)
   for _, e in ipairs(entries) do
     if e.idx == hit.mk then
-      e.hit = { db = hit.db, c = hit.c, dec = hit.dec, po = hit.po, tilt = hit.tilt, locked = hit.locked, manual = hit.manual }
+      e.hit = { db = hit.db, c = hit.c, dec = hit.dec, po = hit.po, tilt = hit.tilt, locked = hit.locked, manual = hit.manual, dp = hit.dp }
     end
   end
   rewrite_take(hit.take, entries)
@@ -1716,6 +1717,77 @@ function DT.delete_hit(hit)
   end
   if found then rewrite_take(hit.take, entries) end
   return found
+end
+
+-- Placed by hand (the close-up): the hit's marker goes to `srcpos` (its
+-- take's source time) exactly, locked; nothing is measured again, so it
+-- stays where it's put. Where detection had it is kept beside it (dp), for
+-- Back to detected. It can't pass the hits either side. Gives the new
+-- source position, or nil.
+function DT.place_hit(hit, srcpos)
+  local entries = take_hits(hit.take)
+  for i, e in ipairs(entries) do
+    if e.idx == hit.mk then
+      local lo = entries[i - 1] and entries[i - 1].srcpos + 0.0005 or -math.huge
+      local hi = entries[i + 1] and entries[i + 1].srcpos - 0.0005 or math.huge
+      srcpos = math.max(lo, math.min(hi, srcpos))
+      if not e.hit.dp then e.hit.dp = e.srcpos end
+      if math.abs(srcpos - e.hit.dp) < 1e-7 then e.hit.dp = nil end
+      e.srcpos, e.hit.locked = srcpos, true
+      rewrite_take(hit.take, entries)
+      return srcpos
+    end
+  end
+end
+
+-- Back to detected: where detection had it, unlocked (a re-detect may
+-- move it again). Gives the source position, or nil (not placed by hand).
+function DT.unplace_hit(hit)
+  local entries = take_hits(hit.take)
+  for _, e in ipairs(entries) do
+    if e.idx == hit.mk and e.hit.dp then
+      e.srcpos, e.hit.dp, e.hit.locked = e.hit.dp, nil, nil
+      rewrite_take(hit.take, entries)
+      return e.srcpos
+    end
+  end
+end
+
+-- The audio around a hit, for the close-up: `half` seconds either side,
+-- mono, at the source's rate. { x (1-based), sr, i0 (the hit's sample),
+-- tk, t0 (item time of x[1]) }. Sample i is at item time t0 + (i-1)/sr.
+function DT.hit_audio(hit, half)
+  local track = r.GetMediaItemTake_Track(hit.take)
+  for _, tk in ipairs(DT.track_takes(track)) do
+    if tk.take == hit.take then
+      local sr, nch = take_format(tk.take)
+      local t = src_to_item(tk, hit.srcpos)
+      local n0 = math.floor(half * sr + 0.5)
+      local t0 = t - n0 / sr
+      local acc = r.CreateTakeAudioAccessor(tk.take)
+      local x = read_mono(acc, sr, nch, t0, 2 * n0 + 1)
+      r.DestroyAudioAccessor(acc)
+      return { x = x, sr = sr, i0 = n0 + 1, tk = tk, t0 = t0 }
+    end
+  end
+end
+
+-- a sample of the close-up's audio as a source position, and back
+function DT.audio_src(a, i) return item_to_src(a.tk, a.t0 + (i - 1) / a.sr) end
+function DT.audio_index(a, srcpos) return (src_to_item(a.tk, srcpos) - a.t0) * a.sr + 1 end
+
+-- The zero crossing nearest sample i (within `reach` samples): of the two
+-- samples either side of it, the one nearer the line. i if none.
+function DT.near_crossing(x, i, reach)
+  i = math.floor(i + 0.5)
+  for d = 0, reach or 24 do
+    for _, j in ipairs(d == 0 and { i } or { i - d, i + d }) do
+      if x[j] and x[j - 1] and ((x[j] >= 0) ~= (x[j - 1] >= 0)) then
+        return math.abs(x[j - 1]) < math.abs(x[j]) and j - 1 or j
+      end
+    end
+  end
+  return i
 end
 
 -- Adds a hit by hand near project time `proj` on a track: the strike is
