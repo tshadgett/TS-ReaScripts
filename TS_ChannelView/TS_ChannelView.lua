@@ -1,9 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.11.0
+-- @version 4.11.1
 -- @changelog
---  Moves with ChannelView Pro 4.11.0 (Desk & Tape: tape machines beside
---  the console). See the CHANGELOG.
+--  Fixes: action bars docked side by side lose the corner triangle, and
+--  Any colour opens beside the pointer. Moves with ChannelView Pro 4.11.1.
+--  See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
