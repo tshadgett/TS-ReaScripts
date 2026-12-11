@@ -3,6 +3,9 @@
 A docked channel strip for REAPER: one editable control panel per plugin on
 the selected track.
 
+A user manual with screenshots, [TS_ChannelView_Manual.pdf](TS_ChannelView_Manual.pdf),
+is installed with the scripts. This README is the full reference.
+
     ┌─ ChannelView ────────────────────────────────────────────────────┐
     │ View  Layouts                            Kick In · 3 plugins     │
     │ ┌─1 ReaEQ ──── B F = ┐ ┌─2 DF-SMACK ─ B F = ┐ ┌─3 Arousor ─────┐ │

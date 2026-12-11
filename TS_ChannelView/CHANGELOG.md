@@ -1,5 +1,17 @@
 # ChannelView — changelog
 
+## 4.11.2 — the manual
+
+### ChannelView
+
+- **A user manual** with screenshots of the main panels and windows:
+  `TS_ChannelView_Manual.pdf`, installed beside the scripts (in
+  REAPER's `Scripts/TS-ReaScripts/TS_ChannelView` folder) and in the repository.
+
+### ChannelView Pro
+
+- Moves with ChannelView 4.11.2.
+
 ## 4.11.1 — fixes
 
 ### ChannelView
