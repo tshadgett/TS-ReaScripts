@@ -2603,6 +2603,25 @@ local function draw_header(ctx, dl, x, y, w, track, fx, index, enabled, req)
   end
 end
 
+-- Drawn in a child window of its own at x0, y0 (w x h), after the body:
+-- over whatever the body put in a child of its own (a grid that scrolls),
+-- which no channel of the panel's can be, and first for the clicks there.
+-- fn(dl) draws it.
+local function on_top(ctx, id, x0, y0, w, h, fn)
+  ImGui.SetCursorScreenPos(ctx, x0, y0)
+  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, 0)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 0, 0)
+  local ok = ImGui.BeginChild(ctx, id, math.max(1, w), math.max(1, h), 0,
+    ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse | ImGui.WindowFlags_NoBackground)
+  ImGui.PopStyleVar(ctx)
+  ImGui.PopStyleColor(ctx)
+  -- (ReaImGui: EndChild only when BeginChild returned true)
+  if ok then
+    fn(ImGui.GetWindowDrawList(ctx))
+    ImGui.EndChild(ctx)
+  end
+end
+
 -- With the header hidden (C.HIDE_HEAD) and P.MINI_BTNS set (the TCP
 -- window's overview): bypass and float where the header has them, on a
 -- small backing, so they're there while the header isn't
@@ -5176,9 +5195,9 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
         draw_collapsed(ctx, dl, x, y, ww, wh, track, fx, enabled, req, meter)
       end
     else
-      -- An auto-hidden header and foot (Options) are drawn over
-      -- the body while the pointer is on the panel: submitted first, so
-      -- their buttons take the clicks, on a channel painted last.
+      -- An auto-hidden header and foot (Options), and the corner buttons
+      -- shown meanwhile, are drawn over the body while the pointer is on
+      -- the panel: after it, in child windows of their own (on_top).
       local sp
       -- (each shown while the pointer is over where it goes)
       local hv = P.hover[fx.guid] or {}
@@ -5191,15 +5210,8 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
       local tile_cv = tab > 0 and canvas and not P.RACK and #(layout.controls or {}) > 0
         and not P.canvas_folded(canvas, key, false)
       local top = tile_cv and 2 or 1
-      if show_h or show_f or mini or tile_cv then
+      if tile_cv then
         sp = P.split(dl, top + 1, fx.guid)
-        ImGui.DrawListSplitter_SetCurrentChannel(sp, top)
-        if show_h then draw_header(ctx, dl, x, y, ww, track, fx, index, enabled, req) end
-        if mini then mini_buttons(ctx, dl, x, y, ww, track, fx, enabled, req) end
-        if show_f then
-          draw_footer(ctx, dl, x, y + wh - C.FOOTER_H, ww, C.FOOTER_H, track, fx, layout, avail_h,
-            is_eq or is_trim, req)
-        end
         ImGui.DrawListSplitter_SetCurrentChannel(sp, 0)
       end
       if not C.HIDE_HEAD then draw_header(ctx, dl, x, y, ww, track, fx, index, enabled, req) end
@@ -5382,6 +5394,24 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
       end
       if fh > 0 then draw_footer(ctx, dl, x, y + wh - fh, ww, fh, track, fx, layout, avail_h, is_eq or is_trim, req) end
       if sp then ImGui.DrawListSplitter_Merge(sp) end
+      if show_h then
+        on_top(ctx, "ahd##" .. fx.guid, x, y, ww, C.HEADER_H, function(odl)
+          draw_header(ctx, odl, x, y, ww, track, fx, index, enabled, req)
+        end)
+      end
+      if mini then
+        local btn = C.ICON_SIZE
+        local bx = x + ww - (btn + 2) * 3 - 2
+        on_top(ctx, "amb##" .. fx.guid, bx - 3, y + 1, (btn + 2) * 2 + 6, btn + 5, function(odl)
+          mini_buttons(ctx, odl, x, y, ww, track, fx, enabled, req)
+        end)
+      end
+      if show_f then
+        on_top(ctx, "aft##" .. fx.guid, x, y + wh - C.FOOTER_H, ww, C.FOOTER_H, function(odl)
+          draw_footer(ctx, odl, x, y + wh - C.FOOTER_H, ww, C.FOOTER_H, track, fx, layout, avail_h,
+            is_eq or is_trim, req)
+        end)
+      end
     end
     if W.hw > 0 then W.metal_edges(dl, x, y, ww, wh, W.hw) end
     -- the corners rounded over anything drawn square across them, and the

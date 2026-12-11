@@ -460,6 +460,16 @@ end
 -- opened nested is drawn by the popup it belongs to).
 function CP.is_open() return dlg ~= nil and not dlg.nested end
 
+-- The dialog about to open shows as a window of its own by the mouse,
+-- rather than a modal: for a host with no window to open a modal from
+-- (the bars in windows of their own).
+function CP.as_window(ctx)
+  if dlg and dlg.req and not dlg.window then
+    dlg.window = true
+    dlg.at = { ImGui.GetMousePos(ctx) }
+  end
+end
+
 -- Draws the dialog, if one is open; call once a frame from the window's
 -- top level (`nested` false), and from inside a popup that opens it
 -- nested (true). Returns true when a colour was kept.
@@ -479,7 +489,12 @@ function CP.draw(ctx, nested)
   local as_win = dlg.window
   if dlg.req then
     dlg.req = false
-    if as_win then ImGui.SetNextWindowFocus(ctx) else ImGui.OpenPopup(ctx, DLG_ID) end
+    if as_win then
+      ImGui.SetNextWindowFocus(ctx)
+      if dlg.at then ImGui.SetNextWindowPos(ctx, dlg.at[1] + 8, dlg.at[2] + 8) end
+    else
+      ImGui.OpenPopup(ctx, DLG_ID)
+    end
   end
   local visible, open
   if as_win then

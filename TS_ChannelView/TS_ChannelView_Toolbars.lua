@@ -122,8 +122,15 @@ local function bar_window(d)
   ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg, bg and ((tonumber(bg:sub(2), 16) << 8) | 0xff) or C.COL.header_bg)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 4, 4)
   local title = (d.name ~= "" and d.name or ("Toolbar " .. d.id)) .. "###cvbar" .. d.id
+  -- docked beside another bar, ImGui puts a small triangle in the corner
+  -- (to show the hidden tab bar), drawn in the button colours as the
+  -- window begins: clear, so it doesn't show
+  for _, col in ipairs({ ImGui.Col_Button, ImGui.Col_ButtonHovered, ImGui.Col_ButtonActive }) do
+    ImGui.PushStyleColor(ctx, col, 0)
+  end
   local vis, open = ImGui.Begin(ctx, title, true,
     ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse | ImGui.WindowFlags_NoCollapse)
+  ImGui.PopStyleColor(ctx, 3)
   ImGui.PopStyleVar(ctx)
   if vis then
     -- docked or undocked by dragging: remember where
@@ -159,16 +166,11 @@ local function frame()
     elseif d.tb then d.tb.poll() end
   end
   AE.draw(ctx)
-  -- the colour dialog opened from a bar button's right-click Colour menu,
-  -- from a small window of its own: a modal needs a window to open from
+  -- the colour dialog opened from a bar's right-click menu (a button's
+  -- Colour, the bar's Background): a window of its own at the mouse
   if CP.is_open() then
-    ImGui.SetNextWindowSize(ctx, 1, 1)
-    local f = ImGui.WindowFlags_NoDecoration | ImGui.WindowFlags_NoBackground | ImGui.WindowFlags_NoInputs
-              | ImGui.WindowFlags_NoSavedSettings | ImGui.WindowFlags_NoFocusOnAppearing
-    if ImGui.Begin(ctx, "##cvcolour", nil, f) then
-      CP.draw(ctx, false)
-      ImGui.End(ctx)
-    end
+    CP.as_window(ctx)
+    CP.draw(ctx, false)
   end
   ST.pop(ctx)
   reaper.SetExtState(C.EXT_SECT, DR.HOST_ALIVE, tostring(reaper.time_precise()), false)

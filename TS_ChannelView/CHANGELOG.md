@@ -1,5 +1,25 @@
 # ChannelView — changelog
 
+## 4.11.1 — fixes
+
+### ChannelView
+
+- **Action bars in windows of their own,** docked side by side: no small
+  triangle in their corners. *Any colour…* (a button's Colour, the bar's
+  Background) opens the colour dialog beside the pointer; before, it
+  could fail to open.
+
+### ChannelView Pro
+
+- **A plugin added in the TCP window** starts the way you last left that
+  plugin (its own window or its controls, folded or not), as in
+  ChannelView.
+- **An auto-hidden header** shows over the panel's controls when you point
+  at it, also where the controls scroll (the TCP window's rows); before,
+  the controls covered it.
+- **Plugin pictures** can be taken from a plugin shown in its panel or a
+  window of its own (with TS_FXFrame 1.2.6).
+
 ## TS_FXFrame 1.2.5 — plugins taking turns
 
 ### ChannelView Pro

@@ -1525,6 +1525,32 @@ picker uses an optgroup per group.
   screen's bottom on macOS, so heights are taken as absolute values (rh()).
   Cockos editors get REAPER's window colour (COLOR_3DFACE) behind them.
 
+## Fixes (4.11.1)
+
+- **Auto-hidden header, foot and corner buttons over the body**
+  (TS_CV_Panel `on_top`): drawn after the body in child windows of their
+  own ("ahd##", "aft##", "amb##" .. guid). A grid that scrolls is a child
+  window ("grid##"), drawn over the panel's own draw list whatever its
+  channels; a later child is drawn over it and takes the hover there.
+  P.hover still comes from the panel window (ChildWindows).
+- **New instances start as last left** (St.start_as_last(fx, key)): fold
+  (S.last_fold) and own window (S.last_gui). ChannelView: in rescan, for
+  plugins new on the watched track. Overview (TCP window): chain_of keeps
+  each track's GUIDs (st.seen) and calls it for ones not there last time;
+  st.seen isn't cleared with st.chains, so a plugin added through the add
+  menu (which clears the chain) still counts as new.
+- **Bars' windows (TS_ChannelView_Toolbars):** ImGui's "unhide tab bar"
+  triangle (a docked window whose tab bar is hidden) is drawn in
+  Col_Button/Hovered/Active as the window begins (RenderWindowDecorations):
+  those pushed clear around Begin. ReaImGui has no DockNodeFlags or window
+  class to turn it off. The colour dialog opens as a window by the mouse
+  (CP.as_window) instead of a modal from a 1 x 1 window.
+- **Plugin pictures from a framed plugin** (TS_CV_Thumbs `window_of`):
+  TS_FXFrame_GetPluginWindow (1.2.6) when TS_FXFrame shows it (state 2-4;
+  REAPER's float is hidden then), else REAPER's floating window; retake
+  doesn't open REAPER's window for a framed plugin. Without 1.2.6, as
+  before.
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

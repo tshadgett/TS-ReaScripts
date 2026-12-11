@@ -140,6 +140,20 @@ function S.remember_gui(key, on)
   reaper.SetExtState(NS, S.GUILAST .. key, on and "1" or "0", true)
 end
 
+-- A plugin instance that has just turned up on a chain being watched
+-- starts the way you last left its plugin (`key`, its layout key): folded
+-- or not (S.last_fold), and in Pro its own window or its controls
+-- (S.last_gui). Not for instances already there when the chain is first
+-- seen.
+function S.start_as_last(fx, key)
+  if not fx or not fx.guid or fx.guid == "" or not key then return end
+  if not S.has_collapsed(fx.guid) and S.last_fold(key) then S.set_collapsed(fx.guid, true) end
+  if S.own_gui(fx.guid) == nil then
+    local g = S.last_gui(key)
+    if g ~= nil then S.set_own_gui(fx.guid, g, not g) end
+  end
+end
+
 -- Whether this instance's gain-reduction meter is opened out into its
 -- trace (TS_CV_Panel). Per instance, like collapsed: you want to watch the
 -- vocal's compressor, not every copy of that compressor in the project.

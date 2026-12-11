@@ -514,14 +514,7 @@ local function rescan(force)
     local had = {}
     for _, fx in ipairs(app.chain) do had[fx.guid] = true end
     for _, fx in ipairs(list) do
-      if not had[fx.guid] and fx.guid ~= "" then
-        local key = U.plugin_key(fx.name)
-        if not St.has_collapsed(fx.guid) and St.last_fold(key) then St.set_collapsed(fx.guid, true) end
-        if St.own_gui(fx.guid) == nil then
-          local g = St.last_gui(key)
-          if g ~= nil then St.set_own_gui(fx.guid, g, not g) end
-        end
-      end
+      if not had[fx.guid] and fx.guid ~= "" then St.start_as_last(fx, U.plugin_key(fx.name)) end
     end
   end
   app.scan_track = app.track
