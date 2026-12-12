@@ -1,10 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.11.2
+-- @version 4.12.0
 -- @changelog
---  A user manual with screenshots, installed beside the scripts as
---  TS_ChannelView_Manual.pdf. Moves with ChannelView Pro 4.11.2.
---  See the CHANGELOG.
+--  Moves with ChannelView Pro 4.12.0 (cropped plugin windows). See the
+--  CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
