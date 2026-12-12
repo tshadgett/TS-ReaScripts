@@ -391,6 +391,12 @@ end
 
 -- Save the plugin's current state as user preset `name`, replacing one of
 -- that name. Leaves the plugin on it.
+-- Told of a preset saved, renamed or deleted, for what's kept by preset
+-- name elsewhere (Pro: a plugin's crop, TS_CV_PluginWindow):
+-- PR.on_saved(track, fx, name), PR.on_renamed(track, fx, old, new),
+-- PR.on_deleted(track, fx, name). Set by whoever keeps it.
+PR.on_saved, PR.on_renamed, PR.on_deleted = nil, nil, nil
+
 function PR.save(track, fx, name)
   name = (name or ""):gsub("[\r\n]", " "):match("^%s*(.-)%s*$")
   if name == "" then return false, "the preset needs a name" end
@@ -408,6 +414,7 @@ function PR.save(track, fx, name)
   local ok, e = done(track, fx, file, doc)
   if not ok then return false, e end
   reaper.TrackFX_SetPreset(track, fx, name)         -- the same state: just names it
+  if PR.on_saved then PR.on_saved(track, fx, name) end
   return true
 end
 
@@ -440,6 +447,7 @@ function PR.rename(track, fx, old, new)
   if not ok then return false, e end
   local key = PR.default_key(track, fx)
   if key and default_of(key) == old then set_default_entry(key, new) end
+  if PR.on_renamed then PR.on_renamed(track, fx, old, new) end
   return true
 end
 
@@ -456,6 +464,7 @@ function PR.delete(track, fx, name)
   if not ok then return false, e end
   local key = PR.default_key(track, fx)
   if key and default_of(key) == name then set_default_entry(key, nil) end
+  if PR.on_deleted then PR.on_deleted(track, fx, name) end
   return true
 end
 

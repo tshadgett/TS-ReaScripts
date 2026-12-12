@@ -15154,6 +15154,72 @@ if pcall(require, "TS_CV_PluginWindow") then
   check("plugin window: scrolled by a fraction, whole pixels to the extension", okf and "ok" or tostring(errf), "ok")
   check("plugin window: a fixed size scrolls, its scrollbar beside it", ("%dx%d %s %d"):format(f2.w, f2.h,
     table.concat(f2.clip, ","), PWm.body_w(fx2, 200)), "800x500 104,54,800,192 818")
+  -- cropped (TS_CV_Crops): only a part of its window, the panel as big as
+  -- the part; the button goes round its controls, its own window, cropped
+  if pcall(require, "TS_CV_Crops") then
+    local CRm = require("TS_CV_Crops")
+    local back = CRm.parse(CRm.serialise({ P1 = { [""] = { x = 1, y = 2, w = 3, h = 4, gw = 5, gh = 6 },
+      ["A|b=c"] = { x = 10, y = 0, w = 20, h = 30, gw = 100, gh = 50 } } }))
+    check("crop: kept and read back, a preset name with | and = in it",
+      ("%d %d %d"):format(back.P1[""].gh, back.P1["A|b=c"].x, back.P1["A|b=c"].gw), "6 10 100")
+    local _, fit_back = CRm.parse(CRm.serialise({}, { ["Only Fit"] = true }))
+    check("crop: zoom to fit kept for a plugin with no crop yet", tostring(fit_back["Only Fit"]), "true")
+    local on, saved_cr = {}, { get = CRm.get, on = CRm.on, set_on = CRm.set_on, remember = CRm.remember }
+    local gp = reaper.TrackFX_GetPreset
+    reaper.TrackFX_GetPreset = function() return true, "Vox" end
+    CRm.get = function(key)
+      if key == "Crop Plug" then return { x = 100, y = 20, w = 120, h = 150, gw = 307, gh = 192 }, "preset" end
+    end
+    CRm.on = function(g) return on[g] == true end
+    CRm.set_on = function(g, v) on[g] = v end
+    CRm.remember = function() end
+    local fc = { guid = "{pw-crop}", addr = 7, name = "Crop Plug" }
+    Stm.set_own_gui(fc.guid, true, false)
+    clock = clock + 10
+    frames(fc, 6, nil, L)
+    local f = fr[reaper.TS_FXFrame_Find(track, 7)]
+    local whole = f.x .. " " .. table.concat(f.clip, ",") .. " " .. tostring(PWm.crop_state(track, fc).on)
+    PWm.toggle_here(track, fc, L)
+    clock = clock + 2
+    frames(fc, 4, nil, L)
+    check("crop: the button's next step crops it: moved by the crop's corner, cut to it, the body its width",
+      whole .. " | " .. f.x .. "," .. f.y .. " " .. table.concat(f.clip, ",") .. " " .. math.floor(PWm.body_w(fc, 200))
+      .. " " .. tostring(PWm.crop_state(track, fc).on),
+      "104 104,54,307,192 false | 4,34 104,54,120,150 128 true")
+    -- the plugin at another size: the crop doesn't fit, shown whole
+    f.w = 400
+    clock = clock + 3
+    frames(fc, 2, nil, L)
+    check("crop: another size, stale and shown whole", tostring(PWm.crop_state(track, fc).stale) .. " " .. f.x, "true 104")
+    -- zoomed to fit (its plugin's say): asked for a bigger window, the crop
+    -- scaled with it, filling the row's height
+    local gfit = CRm.fit
+    CRm.fit = function() return true end
+    f.w, f.h = 307, 192
+    clock = clock + 3
+    frames(fc, 4, nil, L)
+    check("crop: zoomed to fit, the window asked bigger, the crop scaled to the row's height",
+      tostring(f.asked) .. " " .. f.x .. "," .. f.y .. " " .. table.concat(f.clip, ",") .. " " .. math.floor(PWm.body_w(fc, 200)),
+      "390x244 -23,29 104,54,152,191 160")
+    -- one that lays itself out again (another shape): shown whole
+    fixed[7] = true
+    f.w, f.h = 500, 244
+    for _ = 1, 6 do clock = clock + 2; frames(fc, 1, nil, L) end
+    check("crop: zoomed to another shape, stale", tostring(PWm.crop_state(track, fc).stale), "true")
+    CRm.fit = gfit
+    fixed[7] = nil
+    f.w, f.h = 307, 192
+    clock = clock + 3
+    frames(fc, 2, nil, L)
+    -- the next step: its controls, the crop off
+    PWm.toggle_here(track, fc, L)
+    check("crop: and then its controls", tostring(PWm.wanted(fc, L)) .. " " .. tostring(on[fc.guid]), "false false")
+    for k, v in pairs(saved_cr) do CRm[k] = v end
+    reaper.TrackFX_GetPreset = gp
+    Stm.set_own_gui(fc.guid, false, false)
+    -- (its frame out of the stand-in's list: the checks after count them)
+    for id, x in pairs(fr) do if x == f then fr[id] = nil; nid = nid - 1 end end
+  end
   -- Float: out of its panel into a frame of its own; the panel shows its
   -- controls; the plugin-window button puts it back
   Tm.toggle_float(track, 3)

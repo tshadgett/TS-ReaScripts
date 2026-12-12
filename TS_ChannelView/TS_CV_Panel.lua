@@ -2580,12 +2580,26 @@ local function draw_header(ctx, dl, x, y, w, track, fx, index, enabled, req)
   if req.pw then
     at(k); k = k + 1
     local pw = req.pw
-    if W.icon_button(ctx, "gui##" .. fx.guid, "plugin_gui", btn, pw.on or pw.popped,
-        pw.strip and "Its own window is in ChannelView Strip"
-        or pw.popped and "In a window of its own\nClick: back into this panel"
-        or (pw.on and "Its own window\nClick: its controls" or "Its controls\nClick: its own window"),
-        C.COL.float_on) then
+    -- (Pro: three ways, its controls, its own window, cropped -- the part
+    -- of it set for its preset, TS_CV_PluginWindow; a crop that doesn't
+    -- fit the window's size now shows it whole, a red dot on the button)
+    local cr = pw.crop
+    local cropped = cr ~= nil and cr.on
+    local tip = pw.strip and "Its own window is in ChannelView Strip"
+      or pw.popped and "In a window of its own\nClick: back into this panel"
+      or (cropped and cr.stale and ("The crop doesn't fit: the window is %d \u{00D7} %d, the crop was set at %d \u{00D7} %d.\n"
+            .. "Shown whole. Set crop\u{2026} (panel menu) to set it again.\nClick: its controls")
+            :format(cr.w, cr.h, cr.gw, cr.gh))
+      or (cropped and "Cropped\nClick: its controls")
+      or (pw.on and cr ~= nil and "Its own window\nClick: cropped")
+      or (pw.on and "Its own window\nClick: its controls" or "Its controls\nClick: its own window")
+    local bx, by = ImGui.GetCursorScreenPos(ctx)
+    if W.icon_button(ctx, "gui##" .. fx.guid, cropped and "plugin_crop" or "plugin_gui", btn, pw.on or pw.popped,
+        tip, cropped and C.COL.crop_on or C.COL.float_on) then
       req.toggle_gui = true
+    end
+    if cropped and cr.stale then
+      ImGui.DrawList_AddCircleFilled(dl, bx + btn - 2, by + 2, 2.5, C.COL.warn)
     end
   end
 
@@ -5132,7 +5146,8 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
   if P.PW and P.PW.ok() and P.PW.HOST and not P.PREVIEW and not P.TILE
      and not fx.is_container and not fx.container_panel and P.PW.has_editor(fx) then
     pw_on = not collapsed and P.PW.showing(track, fx, own)
-    req.pw = { on = pw_on, popped = P.PW.popped(track, fx), strip = P.PW.in_strip and P.PW.in_strip(fx) }
+    req.pw = { on = pw_on, popped = P.PW.popped(track, fx), strip = P.PW.in_strip and P.PW.in_strip(fx),
+               crop = pw_on and P.PW.crop_state and P.PW.crop_state(track, fx) or nil }
     if pw_on then meter, canvas = nil, nil end
   end
   local nat_w = pw_on and P.plugin_panel_w(fx, avail_h, io)

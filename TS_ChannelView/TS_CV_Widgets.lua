@@ -4621,6 +4621,18 @@ local function icon_plugin_gui(dl, x, y, sz, col)
   ImGui.DrawList_AddCircle(dl, x + sz * 0.5, y + sz * 0.57, sz * 0.13, col, 12, 1.3)
 end
 
+-- The plugin's own window cropped: the window faint, crop marks round
+-- the part of it shown
+local function icon_plugin_crop(dl, x, y, sz, col)
+  local x1, y1, x2, y2 = x + sz * 0.14, y + sz * 0.2, x + sz * 0.86, y + sz * 0.8
+  ImGui.DrawList_AddRect(dl, x1, y1, x2, y2, (col & 0xffffff00) | 0x66, 1.5, 0, 1.0)
+  local a, b, c, d, o = x + sz * 0.32, y + sz * 0.36, x + sz * 0.68, y + sz * 0.66, sz * 0.12
+  ImGui.DrawList_AddLine(dl, a, b - o, a, d, col, 1.5)
+  ImGui.DrawList_AddLine(dl, a, d, c + o, d, col, 1.5)
+  ImGui.DrawList_AddLine(dl, c, d + o, c, b, col, 1.5)
+  ImGui.DrawList_AddLine(dl, c, b, a - o, b, col, 1.5)
+end
+
 local function icon_chevron(dl, x, y, sz, col, dir)
   -- dir: -1 draws the point on the right (>), 1 on the left (<) --
   -- expand and collapse use them for a panel's side, next and prev for
@@ -4945,6 +4957,7 @@ W.ICONS = {
   power    = icon_power,
   float    = icon_float,
   plugin_gui = icon_plugin_gui,
+  plugin_crop = icon_plugin_crop,
   pin      = icon_pin,
   patchbay = icon_patchbay,
   menu     = icon_menu,

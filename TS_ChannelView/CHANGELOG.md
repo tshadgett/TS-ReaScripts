@@ -1,5 +1,24 @@
 # ChannelView — changelog
 
+## 4.12.0 — cropped plugin windows
+
+### ChannelView Pro
+
+- **Cropped:** a panel can show just a part of a plugin's own window, one
+  module of a channel strip (VMR, MixBox, InfiniStrip, Omni Channel), so
+  modules from several plugins make a strip of your own. *Set crop…* in
+  the panel menu shows the whole window with rulers beside it: drag the
+  edges, for this preset, the presets you choose or every preset. The
+  plugin-window button then goes round its controls, its own window and
+  cropped. The crop follows the preset, and presets saved from the
+  preset bar keep it.
+- **Cropped: zoom to fit**, for each plugin: one that zooms evenly is
+  asked for a bigger window, so its part fills the panel.
+
+### ChannelView
+
+- Moves with ChannelView Pro 4.12.0.
+
 ## 4.11.2 — the manual
 
 ### ChannelView

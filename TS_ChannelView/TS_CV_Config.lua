@@ -756,6 +756,7 @@ C.PALETTE = {
   frozen_text   = { "fixed",  205.0, 0.700, 0.780 },
   frozen_line   = { "fixed",  205.0, 0.650, 0.660 },
   float_on      = { "solid",  -14.0, 0.661, 0.573 },
+  crop_on       = { "fixed",   38.0, 0.700, 0.540 },   -- a plugin shown cropped (Pro)
   fader_cap  = { "tint",   -2.3, 0.196, 0.820 },
   -- ReaEQ canvas chrome. Grid follows the theme like every other rule in
   -- the panel; the combined-response curve gets the same accent everything

@@ -2310,7 +2310,7 @@ local function panel_menu()
   local own_ok = P.PW and P.PW.ok() and not (fx.container_panel or fx.is_container) and P.PW.has_editor(fx)
   if own_ok and ImGui.BeginMenu(ctx, "Its own window") then
     local own = env.layout_for(fx)
-    if ImGui.MenuItem(ctx, "In this panel", nil, P.PW.wanted(fx, own) or false) then P.PW.toggle_here(app.track, fx, own) end
+    if ImGui.MenuItem(ctx, "In this panel", nil, P.PW.wanted(fx, own) or false) then P.PW.toggle_here(app.track, fx, own, true) end
     local def = own ~= nil and own.own_gui == true
     if ImGui.MenuItem(ctx, "In every one of its panels", nil, def) then
       local l, k = env.materialise(fx)
@@ -2319,6 +2319,24 @@ local function panel_menu()
       St.set_own_gui(fx.guid, not def, not def)   -- this one follows
     end
     if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Every instance of this plugin, unless one says otherwise.") end
+    -- a part of its window in the panel instead of the whole (Pro)
+    if P.PW.set_crop then
+      ImGui.Separator(ctx)
+      if ImGui.MenuItem(ctx, "Set crop\u{2026}") then P.PW.set_crop(app.track, fx, own) end
+      if ImGui.IsItemHovered(ctx) then
+        ImGui.SetTooltip(ctx, "Show only a part of its window in the panel:\nfor this preset, some presets or every one.")
+      end
+      local cs = P.PW.crop_state(app.track, fx)
+      if cs and ImGui.MenuItem(ctx, "Clear the crop") then P.PW.clear_crop(app.track, fx) end
+      if cs and P.PW.crop_fit then
+        local fit = P.PW.crop_fit(fx)
+        if ImGui.MenuItem(ctx, "Cropped: zoom to fit", nil, fit) then P.PW.set_crop_fit(fx, not fit) end
+        if ImGui.IsItemHovered(ctx) then
+          ImGui.SetTooltip(ctx, "Cropped, it's asked for a bigger window, so its part fills the panel.\n"
+            .. "For plugins that zoom evenly: one that lays itself out again shows whole.")
+        end
+      end
+    end
     ImGui.EndMenu(ctx)
   end
   -- two plugins side by side, one heard at a time (TS_CV_Compare, Pro)
@@ -3936,7 +3954,7 @@ local function panel_requests(i, fx, layout, key, req)
       T.toggle_float(app.track, fx.addr)
     end
     if req.toggle_pin then AF.toggle_pin(fx.guid) end
-    if req.toggle_gui and P.PW then P.PW.toggle_here(app.track, fx, env.layout_for(fx)) end
+    if req.toggle_gui and P.PW then P.PW.toggle_here(app.track, fx, (env.layout_for(fx))) end   -- (the layout alone)
     if req.toggle_collapse then
       toggle_fold(fx)
     end

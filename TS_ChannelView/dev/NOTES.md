@@ -1551,6 +1551,42 @@ picker uses an optgroup per group.
   doesn't open REAPER's window for a framed plugin. Without 1.2.6, as
   before.
 
+## Cropped plugin windows (4.12.0)
+
+- **TS_CV_Crops.lua (Pro):** TS_ChannelView_Crops.ini beside the Mappings
+  file (M.file_path()). `[<plugin key>]` (U.plugin_key), `Crop<n>=<x>,<y>,
+  <w>,<h>|<gw>x<gh>|<preset>` (window pixels; the window's size when set;
+  preset last, "" = every preset), `Fit=1` (zoom to fit). CR.get(key,
+  preset) gives the preset's own, else the every-preset one, and which.
+  CR.set, CR.set_every (clears the presets' own), CR.forget, CR.rename,
+  CR.fit / set_fit. Re-read at most once a second when the text changed.
+  Per instance: CR.on / set_on (project ext "crop:<fx GUID>"); per plugin:
+  CR.last / remember (ExtState "croplast:<key>").
+- **TS_CV_PluginWindow:** crop_info (preset from TrackFX_GetPreset every
+  0.3 s) → f.cinfo: the crop as set, k (1 at its window size; zoom to fit:
+  the same shape within 2 %, k the two ratios' average), stale (another
+  size or shape, once the plugin's had its chance). f.crop = the crop × k
+  when shown: area() takes its size (body_w / body_h follow), Embed is
+  offset by its corner, SetClip as for scrolling (TS_FXFrame needs nothing
+  new). Cropped, the plugin is asked for the crop's window size (× the
+  fit: (row height px − 1) / crop height; rack: the column's width); a
+  change of that (f.csig) asks again; no size remembered while cropped.
+- **Set crop** (crop_editor): RUL 14 / bar (e.bar_h, 1-3 lines as the
+  width allows; the For chips a combo when narrow) round the plugin, shown
+  whole at the crop's window size. Handles l/r/t/b and bands mx/my as
+  InvisibleButtons on the rulers (outside the native window). Cut to the
+  crop (SetClip) and hatched while dragging or Shift.
+- **The button:** PW.toggle_here(track, fx, layout, two_way): full →
+  cropped (when f.cinfo and not on) → controls. The panel menu's "In this
+  panel" passes two_way. Callers pass the layout alone: env.layout_for
+  returns two values (in parentheses at the call).
+- **Hooks:** St.on_new (TS_CV_State.start_as_last: a new instance cropped
+  when last left so); PR.on_saved / on_renamed / on_deleted
+  (TS_CV_Presets, after success: the crop showing saved under the name,
+  moved, forgotten).
+- Not in the Strip (PW.PLACE "strip") nor floated frames. Nothing can be
+  drawn over the native window: the stale note is the button's tooltip.
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

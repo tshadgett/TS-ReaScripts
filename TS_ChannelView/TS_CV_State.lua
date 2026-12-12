@@ -152,6 +152,8 @@ function S.start_as_last(fx, key)
     local g = S.last_gui(key)
     if g ~= nil then S.set_own_gui(fx.guid, g, not g) end
   end
+  -- (Pro: cropped too, TS_CV_PluginWindow)
+  if S.on_new then S.on_new(fx, key) end
 end
 
 -- Whether this instance's gain-reduction meter is opened out into its

@@ -174,10 +174,11 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
 (see *Installing*); Windows, Linux and macOS.
 
 - **Switch it** with the panel's plugin-window button (in its header):
-  its own window, or its controls. Or right-click ▸ *Its own window* ▸
-  *In this panel*; *In every one of its panels* makes it that plugin's
-  way everywhere, unless an instance says otherwise. How you last left a
-  plugin is how its next new instance starts.
+  its controls, its own window, and cropped where it has a crop (below).
+  Or right-click ▸ *Its own window* ▸ *In this panel*; *In every one of
+  its panels* makes it that plugin's way everywhere, unless an instance
+  says otherwise. How you last left a plugin is how its next new instance
+  starts.
 - **Its size.** On opening, a plugin that can resize fills the panel (the
   row's height; in the rack, the column's width). Drag the panel's right
   edge (in the rack, its bottom edge) to resize it; that size is kept for
@@ -203,6 +204,36 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
 - **REAPER's "Only allow one FX floating at a time"** (Preferences ▸
   Plug-ins) is turned off, and kept off: each plugin shown in a panel
   keeps one of REAPER's floating windows, hidden.
+
+**Cropped: a part of its window**
+
+A panel can show just a part of the plugin's window: one module of a
+channel strip (VMR, MixBox, InfiniStrip, Omni Channel), so modules from
+several plugins make a strip of your own.
+
+- **Set crop…** (right-click ▸ *Its own window*): the whole window shows
+  with rulers above and beside it. Drag the amber markers to move an
+  edge, or the shaded band between them to move the crop; while you drag
+  (or hold Shift) the plugin is cut to the crop. Ctrl drags finer; the
+  arrow keys nudge the edge last touched (with Shift, 10 pixels).
+- **For:** *This preset*, *Choose presets…* (tick the ones it's for) or
+  *Every preset* (one crop for all of them). Then *Apply*.
+- **The plugin-window button** then goes round its controls, its own
+  window and cropped (amber). The crop follows the preset: load another
+  and its crop shows, or the whole window when it has none.
+- **Presets** saved from the panel's preset bar keep the crop showing;
+  renamed, the crop goes with the name; deleted, it goes too.
+- **Cropped: zoom to fit** (right-click ▸ *Its own window*, for each
+  plugin): the plugin is asked for a bigger window, so its part fills the
+  row's height (in the rack, the column's width). For plugins that zoom
+  evenly.
+- **At another size** (the plugin's own zoom) a crop doesn't fit: the
+  whole window shows, with a red dot on the button, until you set it
+  again.
+- **Clear the crop** forgets the crop of the preset loaded.
+- Not in ChannelView Strip; Float always shows the whole window. Crops
+  are kept for every project, in `TS_ChannelView_Crops.ini` beside your
+  layouts.
 
 **Known limits**
 
