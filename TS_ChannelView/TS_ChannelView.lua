@@ -1,9 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.12.0
+-- @version 4.13.0
 -- @changelog
---  Moves with ChannelView Pro 4.12.0 (cropped plugin windows). See the
---  CHANGELOG.
+--  Add a plugin with a preset: a ▸ beside a plugin with presets in the
+--  add menu, a preset choice in the search dialog and New track with
+--  plugin, and plugin buttons that load a preset. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
