@@ -33,6 +33,7 @@
 --]]
 
 local PR = {}
+local U = require("TS_CV_Util")
 
 local NL = (package.config:sub(1, 1) == "\\") and "\r\n" or "\n"
 
@@ -336,6 +337,101 @@ PR.SLOW_EVERY  = 60
 local cache = {}
 function PR.forget(guid) if guid then cache[guid] = nil else cache = {} end end
 
+-- ---------------------------------------------------------------------
+-- a plugin's presets with no instance of it (the add-plugin menus, a
+-- plugin button): by its entry in REAPER's list of plugins (the name and
+-- identifier EnumInstalledFX gives)
+-- ---------------------------------------------------------------------
+-- Its preset file, as REAPER names it: VST3 by the plugin's name
+-- (vst3-Heater 3.ini), VST2 by its file (vst-reaeq.ini), JS by its path
+-- (js-guitar_flanger.ini), CLAP by its id with _ for . -- matched to the
+-- presets folder whatever the case. A file REAPER gave a loaded instance
+-- (PR.list) is remembered for the plugin and found first.
+
+local function entry_key(name)
+  local fmt = (name or ""):match("^(%w+):") or ""
+  return fmt .. "|" .. U.plugin_key(name or "")
+end
+
+local noted = {}           -- entry key -> file, this session (so as not to write it again)
+function PR.note_file(track, fx, file)
+  if not file or not reaper.GetExtState then return end
+  local okn, name = reaper.TrackFX_GetNamedConfigParm(track, fx, "fx_name")
+  if not okn or not name or name == "" then return end
+  local k = entry_key(name)
+  if noted[k] == file then return end
+  noted[k] = file
+  if reaper.GetExtState("TS_ChannelView", "presetfile:" .. k) ~= file then
+    reaper.SetExtState("TS_ChannelView", "presetfile:" .. k, file, true)
+  end
+end
+
+local listing = { at = -1, map = {} }    -- lower-case file name -> file name, the presets folder
+local function presets_dir()
+  return reaper.GetResourcePath() .. package.config:sub(1, 1) .. "presets" .. package.config:sub(1, 1)
+end
+local function in_folder(base)
+  local now = reaper.time_precise()
+  if now - listing.at > 5 then
+    listing.at, listing.map = now, {}
+    local dir = presets_dir()
+    local i = 0
+    while reaper.EnumerateFiles do
+      local f = reaper.EnumerateFiles(dir, i)
+      if not f or f == "" then break end
+      listing.map[f:lower()] = f
+      i = i + 1
+    end
+  end
+  local f = listing.map[(base .. ".ini"):lower()]
+  return f and (presets_dir() .. f) or nil
+end
+
+-- pure: the names REAPER may have given the plugin's preset file (no ".ini")
+function PR.file_guesses(name, ident)
+  local fmt = ((name or ""):match("^(%w+):") or ""):upper()
+  ident = ident or ""
+  local out = {}
+  if fmt == "VST3" or fmt == "VST3I" then out[#out + 1] = "vst3-" .. U.plugin_key(name) end
+  if fmt == "VST" or fmt == "VSTI" then
+    local file = (ident:match("^(.-)<") or ident):match("([^\\/]+)$") or ""
+    if file ~= "" then out[#out + 1] = "vst-" .. file:gsub("%.[^.]+$", "") end
+  end
+  if fmt == "JS" and ident ~= "" then out[#out + 1] = "js-" .. ident:gsub("[\\/]", "_") end
+  if (fmt == "CLAP" or fmt == "CLAPI") and ident ~= "" then out[#out + 1] = "clap-" .. ident:gsub("%.", "_") end
+  if fmt == "AU" or fmt == "AUI" then out[#out + 1] = "au-" .. U.plugin_key(name) end
+  return out
+end
+
+local by_entry = {}        -- entry key .. ident -> { at, info }
+-- { user = names, factory = names } for a plugin by its name and
+-- identifier, or nil when it has none (a few seconds' cache).
+function PR.entry_presets(name, ident)
+  local k = entry_key(name) .. "\0" .. (ident or "")
+  local now = reaper.time_precise()
+  local c = by_entry[k]
+  if c and now - c.at < 5 then return c.info end
+  local file = reaper.GetExtState and reaper.GetExtState("TS_ChannelView", "presetfile:" .. entry_key(name)) or ""
+  if file == "" or not read(file) then
+    file = nil
+    for _, g in ipairs(PR.file_guesses(name, ident)) do
+      file = in_folder(g)
+      if file then break end
+    end
+  end
+  local info = nil
+  if file then
+    local user = {}
+    for _, p in ipairs(PR.parse(read(file)).presets) do
+      if p.name and p.name ~= "" then user[#user + 1] = p.name end
+    end
+    local factory = factory_names(file)
+    if #user > 0 or #factory > 0 then info = { user = sorted(user), factory = factory } end
+  end
+  by_entry[k] = { at = now, info = info }
+  return info
+end
+
 function PR.list(track, fx)
   local guid = reaper.TrackFX_GetFXGUID(track, fx) or ""
   local c = cache[guid]
@@ -358,6 +454,7 @@ function PR.list(track, fx)
     file = file,
   }
   cache[guid] = { count = count, info = info, next_at = next_at }
+  PR.note_file(track, fx, file)
   return info
 end
 

@@ -1587,6 +1587,35 @@ picker uses an optgroup per group.
 - Not in the Strip (PW.PLACE "strip") nor floated frames. Nothing can be
   drawn over the native window: the stale note is the button's tooltip.
 
+## Plugins with a preset (4.13.0)
+
+- **Which file (TS_CV_Presets):** PR.entry_presets(name, ident) →
+  { user = sorted names, factory = names } or nil, cached 5 s. The preset
+  file a plugin uses is remembered once PR.list has read it (ExtState
+  "presetfile:" .. fmt|U.plugin_key, persisted, written only on change);
+  before that PR.file_guesses: vst3-<name>, vst-<dll base>, js-<path, / →
+  _>, clap-<id, . → _>, matched case-blind against the presets folder
+  (EnumerateFiles, re-listed every 5 s). Factory names from
+  <file>-builtin.ini.
+- **Picking (TS_CV_Browser):** pick(entry, add, preset); a consumer opts
+  in with opts.presets (B.menu_items / B.open). preset_row draws a plugin
+  with presets as a BeginMenu; ImGui loses the row's rect while its
+  submenu is open, so it's kept per id (row_rect), and a click on the
+  name (hover test, badge and star excluded) adds it plain. Factory lists
+  past 24 scroll in a child. The search dialog's combo (st.preset,
+  st.pre_for) applies to a single pick only. insert() loads the preset
+  after the add (TrackFX_SetPreset; input FX 0x1000000 + idx).
+- **Plugin buttons (TS_CV_FXButtons):** cmd `_TSCV_FX:<enc ident>~<enc
+  preset>`; FB.enc already writes "~" as %7E, so it can only be the separator.
+  FB.kind returns "fx", ident, preset. FB.run loads it after add_one.
+  TB.fx_preset_menu (the item's right-click) rewrites the cmd, and the
+  label when it was the automatic one ("Pro-Q 3: name").
+- Not given presets: Compare's pickers, the Strip's list, the web page.
+- **Set crop, tall plugins (TS_CV_PluginWindow, Pro):** the view scrolls
+  to the dragged edge (into_view_x / _y on f.sx / f.sy); edges outside
+  the view are hollow triangles on the ruler (with a tooltip); set_crop
+  starts the view 8 px before the crop's corner. Readout "W × H at x, y".
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

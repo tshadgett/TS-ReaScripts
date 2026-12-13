@@ -6,8 +6,9 @@
 
   The button's command is ChannelView's own: "_TSCV_FX:<ident>" for a
   plugin (the identifier REAPER's EnumInstalledFX gives it, the one
-  TrackFX_AddByName takes), "_TSCV_CHAIN:<path>" for an .RfxChain (its
-  path under the FXChains folder). "|", ";", "~" and "%" in them are
+  TrackFX_AddByName takes), "_TSCV_FX:<ident>~<preset>" for one added with
+  a preset loaded, "_TSCV_CHAIN:<path>" for an .RfxChain (its path under
+  the FXChains folder). "|", ";", "~" and "%" in them are
   written as %7C, %3B, %7E and %25, so they can't break the bar's stored
   line or the web companion's commands.
 
@@ -39,13 +40,20 @@ function FB.dec(s)
   return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
 end
 
-function FB.fx_cmd(ident) return FB.FX .. FB.enc(ident) end
+function FB.fx_cmd(ident, preset)
+  return FB.FX .. FB.enc(ident) .. ((preset and preset ~= "") and ("~" .. FB.enc(preset)) or "")
+end
 function FB.chain_cmd(rel) return FB.CHAIN .. FB.enc(rel) end
 
--- "fx" or "chain", and what it adds; nil for anything else.
+-- "fx" or "chain", and what it adds; nil for anything else. A plugin's
+-- preset comes third.
 function FB.kind(it)
   if not it or it.menu or it.sep or type(it.cmd) ~= "string" then return nil end
-  if it.cmd:sub(1, #FB.FX) == FB.FX then return "fx", FB.dec(it.cmd:sub(#FB.FX + 1)) end
+  if it.cmd:sub(1, #FB.FX) == FB.FX then
+    local rest = it.cmd:sub(#FB.FX + 1)
+    local id, pre = rest:match("^([^~]*)~(.*)$")
+    return "fx", FB.dec(id or rest), pre and FB.dec(pre) or nil
+  end
   if it.cmd:sub(1, #FB.CHAIN) == FB.CHAIN then return "chain", FB.dec(it.cmd:sub(#FB.CHAIN + 1)) end
   return nil
 end
@@ -104,14 +112,15 @@ function FB.icon_for(kind, name, cats)
   return nil
 end
 
--- A new button for a plugin picked in the browser (its entry) or a chain
--- (an entry from TS_CV_Chains' list).
-function FB.fx_item(e)
+-- A new button for a plugin picked in the browser (its entry; `preset`:
+-- added with it loaded) or a chain (an entry from TS_CV_Chains' list).
+function FB.fx_item(e, preset)
   -- its picture taken now, for the button's hover preview (Pro)
   local th = require("TS_CV_Widgets").thumbs()
   if th then th.want(e.ident, e.name) end
-  return { cmd = FB.fx_cmd(e.ident), icon = FB.icon_for("fx", e.name, e.cats) or "",
-           label = e.short or FB.short("fx", e.name) }
+  local short = e.short or FB.short("fx", e.name)
+  return { cmd = FB.fx_cmd(e.ident, preset), icon = FB.icon_for("fx", e.name, e.cats) or "",
+           label = preset and (short .. ": " .. preset) or short }
 end
 function FB.chain_item(f)
   return { cmd = FB.chain_cmd(f.rel), icon = "cv:fx_chain", label = f.name }
@@ -314,7 +323,7 @@ end
 -- replace the plugins, else it's added (nil takes the button's own,
 -- it.cm; an unanswered "ask" adds). Returns how many tracks it went on.
 function FB.run(it, mode)
-  local kind, what = FB.kind(it)
+  local kind, what, preset = FB.kind(it)
   if not kind then return 0 end
   local tracks = FB.tracks()
   if #tracks == 0 then return 0 end
@@ -329,6 +338,14 @@ function FB.run(it, mode)
       local had_sel = FB.selected(tr) ~= nil
       local parent, gap = FB.target(tr)
       local n = add_one(tr, kind, what, parent, gap)
+      if n > 0 and preset then
+        -- (its preset: one of its own or a factory one, by name)
+        local path = {}
+        for i, v in ipairs(parent) do path[i] = v end
+        path[#path + 1] = gap
+        local addr = T.addr_of(tr, path)
+        if addr then reaper.TrackFX_SetPreset(tr, addr, preset) end
+      end
       if n > 0 then
         done = done + 1
         if had_sel then

@@ -609,7 +609,7 @@ local function item_props(ctx, tb, web)
           tb.save()
         end
         if fk == "fx" then
-          B.menu_items(ctx, nil, { pick = function(e) swap(FB.fx_item(e)) end, single = true })
+          B.menu_items(ctx, nil, { pick = function(e, _, preset) swap(FB.fx_item(e, preset)) end, single = true, presets = true })
         elseif CN.has_chains(st.chains) then
           CN.items(ctx, st.chains, function(f) swap(FB.chain_item(f)) end)
         else
@@ -1213,7 +1213,7 @@ function AE.draw(ctx)
             -- several in a row: the menu stays open, each click a button,
             -- a second click on one takes its button off again
             B.menu_items(ctx, nil, {
-              pick = function(e, add)
+              pick = function(e, add, preset)
                 local had = st.picked[e.ident]
                 if had and not add then
                   local l, k = locate(tb.items, had)
@@ -1221,12 +1221,13 @@ function AE.draw(ctx)
                   st.picked[e.ident] = nil
                   if st.sel == had then st.sel = nil end
                 else
-                  local it = FB.fx_item(e)
+                  local it = FB.fx_item(e, preset)
                   insert(tb, it)
                   st.picked[e.ident] = it
                 end
               end,
               picked = function(e) return st.picked[e.ident] ~= nil end,
+              presets = true,
             })
             ImGui.EndPopup(ctx)
           end

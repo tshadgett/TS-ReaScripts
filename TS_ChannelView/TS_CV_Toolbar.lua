@@ -1799,6 +1799,51 @@ local function move(i, d)
 end
 
 local function new_menu() return { menu = true, icon = "", label = "Menu", items = {} } end
+
+-- A plugin button's preset (TS_CV_FXButtons: added with it loaded): its
+-- own presets, then its factory ones, or none. A label that was the
+-- plugin's name (and preset) follows the choice.
+local FX_PRESET_ROWS = 24
+function TB.fx_preset_menu(ctx, it)
+  local _, ident, cur = FB.kind(it)
+  local e = ident and require("TS_CV_Browser").entry_of(ident)
+  local pres = e and require("TS_CV_Presets").entry_presets(e.name, e.ident)
+  if not pres and not cur then return end
+  if not ImGui.BeginMenu(ctx, (cur and ("Preset: " .. U.truncate(cur, 24)) or "Preset") .. "##" .. ID .. "fxpre") then return end
+  local pick, picked = nil, false
+  if ImGui.MenuItem(ctx, "None (as it loads)", nil, cur == nil) then picked = true end
+  if pres and #pres.user > 0 then ImGui.Separator(ctx) end
+  for k, n in ipairs(pres and pres.user or {}) do
+    if ImGui.MenuItem(ctx, n .. "##fpu" .. k, nil, cur == n) then pick, picked = n, true end
+  end
+  if pres and #pres.factory > 0 then
+    ImGui.Separator(ctx)
+    ImGui.TextDisabled(ctx, "Factory")
+    local function factory_rows()
+      for k, n in ipairs(pres.factory) do
+        if ImGui.Selectable(ctx, n .. "##fpf" .. k, cur == n) then pick, picked = n, true end
+      end
+    end
+    if #pres.factory > FX_PRESET_ROWS then
+      if ImGui.BeginChild(ctx, "##fpfac", 260, FX_PRESET_ROWS * ImGui.GetTextLineHeightWithSpacing(ctx), 0) then
+        factory_rows()
+        ImGui.EndChild(ctx)
+      end
+    else
+      factory_rows()
+    end
+  end
+  ImGui.EndMenu(ctx)
+  if picked and pick ~= cur then
+    local short = (e and e.short) or FB.short("fx", ident)
+    if it.label == nil or it.label == "" or it.label == short or (cur and it.label == short .. ": " .. cur) then
+      it.label = pick and (short .. ": " .. pick) or short
+    end
+    it.cmd = FB.fx_cmd(ident, pick)
+    TB.save()
+    ImGui.CloseCurrentPopup(ctx)
+  end
+end
 TB.new_menu = new_menu
 
 -- The label box, in a right-click menu.
@@ -1981,6 +2026,7 @@ local function item_menu(ctx)
   elseif FB.kind(it) then
     local fk = FB.kind(it)
     ImGui.TextDisabled(ctx, (fk == "fx" and "Adds " or "Adds the FX chain ") .. text_of(it))
+    if fk == "fx" then TB.fx_preset_menu(ctx, it) end
   else
     ImGui.TextDisabled(ctx, U.truncate(TB.action_name(TB.resolve(it.cmd))
                                        or ("not found: " .. it.cmd), 40))

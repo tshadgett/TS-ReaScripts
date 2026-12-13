@@ -32,6 +32,7 @@ local U  = require("TS_CV_Util")
 local SR = require("TS_CV_Search")
 local IX = require("TS_CV_FXIndex")
 local T  = require("TS_CV_FXTree")
+local PR = require("TS_CV_Presets")
 
 local B = {}
 local ImGui
@@ -342,6 +343,8 @@ function B.open(insert_at, opts)
   st.picked    = opts and opts.picked or nil
   st.chosen    = {}           -- picking: the ones ticked, in the order ticked
   st.single    = (opts and opts.single) and true or false
+  st.presets   = (opts and opts.presets) and true or false
+  st.preset, st.pre_for = nil, nil
   st.query     = ""
   st.kind, st.val, st.fkey = "", nil, ""
   st.devfilt   = ""
@@ -359,21 +362,46 @@ local active_pick = nil
 -- several in a row, the menu stays open and a second click takes one off
 local active_picked = nil
 local function picked(e) return active_picked ~= nil and active_picked(e) == true end
+-- (picking: whether what picks takes a preset with the plugin, opts.presets:
+-- pick(entry, add, preset))
+local active_presets = false
 local active_multi = false     -- several in a row: the menu stays open
 
 -- `input` puts it at the end of the input FX chain instead -- the
 -- monitoring FX chain on the master, which is where REAPER keeps those.
-local function insert(track, entry, at, input)
+-- A plugin just added, with `preset` (one of its own or a factory one,
+-- by name) loaded: the one not in `before` (the chain's GUIDs), or the
+-- input chain's last.
+local function guids_of(track)
+  local set = {}
+  for _, fx in ipairs(T.collect(track)) do if fx.guid then set[fx.guid] = true end end
+  return set
+end
+local function load_preset(track, before, preset, input)
+  if input then
+    local n = reaper.TrackFX_GetRecCount(track)
+    if n > 0 then reaper.TrackFX_SetPreset(track, 0x1000000 + n - 1, preset) end
+    return
+  end
+  for _, fx in ipairs(T.collect(track)) do
+    if fx.guid and not before[fx.guid] then reaper.TrackFX_SetPreset(track, fx.addr, preset) return end
+  end
+end
+
+-- `preset`: added with that preset loaded (picking: passed on with it).
+local function insert(track, entry, at, input, preset)
   if active_pick and entry then
-    active_pick(entry)
+    if preset then active_pick(entry, true, preset) else active_pick(entry) end
     remember(entry.ident)
     return true
   end
   if not track or not entry then return false end
+  local before = preset and guids_of(track)
   if type(at) == "table" and not input then
     reaper.Undo_BeginBlock()
     reaper.PreventUIRefresh(1)
     local ok = T.add_into(track, entry.ident, at.parent or {}, at.gap or 0)
+    if ok and preset then load_preset(track, before, preset, false) end
     reaper.PreventUIRefresh(-1)
     reaper.Undo_EndBlock("ChannelView: add " .. entry.short, -1)
     if ok then remember(entry.ident) end
@@ -392,6 +420,7 @@ local function insert(track, entry, at, input)
   end
   reaper.Undo_BeginBlock()
   local idx = reaper.TrackFX_AddByName(track, entry.ident, input and true or false, instantiate)
+  if idx and idx >= 0 and preset then load_preset(track, before, preset, input) end
   reaper.Undo_EndBlock("ChannelView: add " .. entry.short, -1)
   if idx and idx >= 0 then
     remember(entry.ident)
@@ -537,9 +566,13 @@ local function fav_star(ctx, dl, e, click, id, rect)
   return false
 end
 
-local function badge(ctx, dl, fmt)
-  local x, y  = ImGui.GetItemRectMin(ctx)
-  local _, y2 = ImGui.GetItemRectMax(ctx)
+local function badge(ctx, dl, fmt, rect)
+  local x, y, y2
+  if rect then x, y, y2 = rect[1], rect[2], rect[4]
+  else
+    x, y = ImGui.GetItemRectMin(ctx)
+    y2 = select(2, ImGui.GetItemRectMax(ctx))
+  end
   local col   = C.format_col(fmt)
   local txt   = (fmt ~= "" and fmt) or "?"
   local tw, th = ImGui.CalcTextSize(ctx, txt)
@@ -733,27 +766,107 @@ local function folder_actions(ctx, e)
   end
 end
 
+-- ---------------------------------------------------------------------
+-- a plugin's presets beside it (TS_CV_Presets' entry_presets): its row a
+-- submenu of them -- its own, then its factory ones -- picked to add it
+-- with that preset loaded; a click on the row's name adds it as it loads
+-- ---------------------------------------------------------------------
+local FACTORY_ROWS = 24          -- factory presets shown before their list scrolls
+local row_rect = {}              -- row id -> { x1, y1, x2, y2 } (an open submenu hides it)
+
+local function presets_of(e)
+  if not e or not e.name or (active_pick and not active_presets) then return nil end
+  return PR.entry_presets(e.name, e.ident)
+end
+
+-- The submenu's body: returns the preset picked, or nil.
+local function preset_items(ctx, e, pres)
+  local pick
+  ImGui.TextDisabled(ctx, e.short)
+  ImGui.Separator(ctx)
+  for k, n in ipairs(pres.user) do
+    if ImGui.MenuItem(ctx, n .. "##pu" .. k) then pick = n end
+  end
+  if #pres.factory > 0 then
+    if #pres.user > 0 then ImGui.Separator(ctx) end
+    ImGui.TextDisabled(ctx, "Factory")
+    local function factory_rows()
+      for k, n in ipairs(pres.factory) do
+        if ImGui.Selectable(ctx, n .. "##pf" .. k) then pick = n end
+      end
+    end
+    if #pres.factory > FACTORY_ROWS then
+      local w = 220
+      for _, n in ipairs(pres.factory) do w = math.max(w, ImGui.CalcTextSize(ctx, n) + 30) end
+      if ImGui.BeginChild(ctx, "##pfac", math.min(w, 420), FACTORY_ROWS * ImGui.GetTextLineHeightWithSpacing(ctx), 0) then
+        factory_rows()
+        ImGui.EndChild(ctx)
+      end
+    else
+      factory_rows()
+    end
+  end
+  return pick
+end
+
+-- A plugin's row with its presets as a submenu (`label` as the row's
+-- own). Returns: added as it loads (its name clicked), the preset picked,
+-- the row's rectangle, and whether its submenu is open.
+local function preset_row(ctx, e, pres, label, id)
+  local open = ImGui.BeginMenu(ctx, label)
+  local r
+  if not open then
+    local x1, y1 = ImGui.GetItemRectMin(ctx)
+    local x2, y2 = ImGui.GetItemRectMax(ctx)
+    r = { x1, y1, x2, y2 }
+    row_rect[id] = r
+  else
+    r = row_rect[id]
+  end
+  local pick
+  if open then
+    pick = preset_items(ctx, e, pres)
+    ImGui.EndMenu(ctx)
+  end
+  local plain = r ~= nil and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Left)
+    and ImGui.IsMouseHoveringRect(ctx, r[1] + BADGE_LEFT + BADGE_W + STAR_W + 2, r[2], r[3], r[4])
+  return plain, pick, r, open
+end
+
 local function plugin_items(ctx, track, list)
   local dl  = ImGui.GetWindowDrawList(ctx)
   local pad = badge_pad(ctx)
   for i, e in ipairs(list or {}) do
+    local pres = presets_of(e)
     if active_multi then ImGui.PushItemFlag(ctx, ImGui.ItemFlags_AutoClosePopups, false) end
     if ImGui.SetNextItemAllowOverlap then ImGui.SetNextItemAllowOverlap(ctx) end
-    if ImGui.MenuItem(ctx, ("%s%s##m%d"):format(pad, e.short, i), nil, picked(e)) then
-      if insert(cur.track or track, e, cur.insert_at, cur.input) then inserted_now = true end
+    local label = ("%s%s##m%d"):format(pad, e.short, i)
+    local row, open
+    if pres then
+      local plain, pick, r, op = preset_row(ctx, e, pres, label, "m" .. e.ident)
+      row, open = r and { r[1], r[2], r[4] } or nil, op
+      if (plain or pick) and insert(cur.track or track, e, cur.insert_at, cur.input, pick) then inserted_now = true end
+      if active_multi then ImGui.PopItemFlag(ctx) end
+      if r then badge(ctx, dl, e.fmt, r) end
+    else
+      if ImGui.MenuItem(ctx, label, nil, picked(e)) then
+        if insert(cur.track or track, e, cur.insert_at, cur.input) then inserted_now = true end
+      end
+      if active_multi then ImGui.PopItemFlag(ctx) end
+      badge(ctx, dl, e.fmt)
+      local rx, ry = ImGui.GetItemRectMin(ctx)
+      row = { rx, ry, select(2, ImGui.GetItemRectMax(ctx)) }
     end
-    if active_multi then ImGui.PopItemFlag(ctx) end
-    badge(ctx, dl, e.fmt)
-    local rx, ry = ImGui.GetItemRectMin(ctx)
-    local row = { rx, ry, select(2, ImGui.GetItemRectMax(ctx)) }
-    preview(ctx, e)
-    if ImGui.BeginPopupContextItem(ctx, "##fxctx" .. i) then
-      ImGui.TextDisabled(ctx, e.short)
-      ImGui.Separator(ctx)
-      folder_actions(ctx, e)
-      ImGui.EndPopup(ctx)
+    if not open then
+      preview(ctx, e)
+      if ImGui.BeginPopupContextItem(ctx, "##fxctx" .. i) then
+        ImGui.TextDisabled(ctx, e.short)
+        ImGui.Separator(ctx)
+        folder_actions(ctx, e)
+        ImGui.EndPopup(ctx)
+      end
     end
-    fav_star(ctx, dl, e, true, "m" .. i, row)
+    if row then fav_star(ctx, dl, e, true, "m" .. i, row) end
   end
 end
 
@@ -799,7 +912,7 @@ local function items(ctx, track)
   installed()
   if not cur.search and ImGui.MenuItem(ctx, "Search\u{2026}") then
     B.open(cur.insert_at, { track = cur.track, input = cur.input, pick = active_pick, picked = active_picked,
-                            single = active_pick ~= nil and not active_multi })
+                            single = active_pick ~= nil and not active_multi, presets = active_presets })
   end
 
   local rec = {}
@@ -998,6 +1111,7 @@ function B.menu_items(ctx, track, opts)
   active_pick   = opts and opts.pick or nil
   active_picked = opts and opts.picked or nil
   active_multi  = active_pick ~= nil and not (opts and opts.single)
+  active_presets = (opts and opts.presets) and true or false
   if active_multi then
     ImGui.TextDisabled(ctx, "Click to add a button, again to take it off")
     ImGui.Separator(ctx)
@@ -1023,7 +1137,7 @@ function B.menu_items(ctx, track, opts)
     items(ctx, track)
   end
   cur.search = false
-  active_pick, active_picked, active_multi = nil, nil, false
+  active_pick, active_picked, active_multi, active_presets = nil, nil, false, false
   return inserted_now
 end
 
@@ -1079,27 +1193,44 @@ local function results_list(ctx, track, found, m)
     -- as plugin_items, but rows that show which one the arrow keys are on
     local dl = ImGui.GetWindowDrawList(ctx)
     for i, e in ipairs(found) do
+      local pres = presets_of(e)
       if active_multi then ImGui.PushItemFlag(ctx, ImGui.ItemFlags_AutoClosePopups, false) end
       if ImGui.SetNextItemAllowOverlap then ImGui.SetNextItemAllowOverlap(ctx) end
-      if ImGui.Selectable(ctx, ("%s%s##q%d"):format(pad, e.short, i), m.sel == i or picked(e)) then
-        if insert(cur.track or track, e, cur.insert_at, cur.input) then inserted_now = true end
+      local label = ("%s%s##q%d"):format(pad, e.short, i)
+      local row, open
+      if pres then
+        -- (the row the arrow keys are on, marked as a selectable's would be)
+        local plain, pick, r, op = preset_row(ctx, e, pres, label, "q" .. e.ident)
+        row, open = r and { r[1], r[2], r[4] } or nil, op
+        if r and (m.sel == i or picked(e)) then
+          ImGui.DrawList_AddRectFilled(dl, r[1], r[2], r[3], r[4], U.with_alpha(C.COL.accent, 0x40))
+        end
+        if (plain or pick) and insert(cur.track or track, e, cur.insert_at, cur.input, pick) then inserted_now = true end
+        if active_multi then ImGui.PopItemFlag(ctx) end
+        if r then badge(ctx, dl, e.fmt, r) end
+      else
+        if ImGui.Selectable(ctx, label, m.sel == i or picked(e)) then
+          if insert(cur.track or track, e, cur.insert_at, cur.input) then inserted_now = true end
+        end
+        if active_multi then ImGui.PopItemFlag(ctx) end
+        badge(ctx, dl, e.fmt)
+        local rx, ry = ImGui.GetItemRectMin(ctx)
+        row = { rx, ry, select(2, ImGui.GetItemRectMax(ctx)) }
       end
-      if active_multi then ImGui.PopItemFlag(ctx) end
-      badge(ctx, dl, e.fmt)
-      local rx, ry = ImGui.GetItemRectMin(ctx)
-      local row = { rx, ry, select(2, ImGui.GetItemRectMax(ctx)) }
-      preview(ctx, e)
-      if ImGui.BeginPopupContextItem(ctx, "##fxqctx" .. i) then
-        ImGui.TextDisabled(ctx, e.short)
-        ImGui.Separator(ctx)
-        folder_actions(ctx, e)
-        ImGui.EndPopup(ctx)
+      if not open then
+        preview(ctx, e)
+        if ImGui.BeginPopupContextItem(ctx, "##fxqctx" .. i) then
+          ImGui.TextDisabled(ctx, e.short)
+          ImGui.Separator(ctx)
+          folder_actions(ctx, e)
+          ImGui.EndPopup(ctx)
+        end
       end
       if m.sel == i and m.scroll then
         ImGui.SetScrollHereY(ctx, 0.5)
         m.scroll = false
       end
-      fav_star(ctx, dl, e, true, "q" .. i, row)
+      if row then fav_star(ctx, dl, e, true, "q" .. i, row) end
     end
     ImGui.EndChild(ctx)
   end
@@ -1192,9 +1323,9 @@ function B.draw(ctx, track, picking)
   if not picking then draw_smart(ctx) end
   if not st.open then return false end
   if (st.pick ~= nil) ~= (picking == true) then return false end
-  active_pick = st.pick
+  active_pick, active_presets = st.pick, st.presets
   local r = B._draw(ctx, track)
-  active_pick = nil
+  active_pick, active_presets = nil, false
   return r
 end
 
@@ -1205,12 +1336,13 @@ local function chosen_has(e)
   for k, c in ipairs(st.chosen or {}) do if c == e then return k end end
   return nil
 end
-local function pick_chosen(fallback)
-  local list = (st.chosen and #st.chosen > 0) and st.chosen or { fallback }
+local function pick_chosen(fallback, preset)
+  local several = st.chosen and #st.chosen > 0
+  local list = several and st.chosen or { fallback }
   local any = false
   for _, e in ipairs(list) do
     if e and active_pick then
-      active_pick(e, true)        -- true: add it, even if it's on the bar already
+      active_pick(e, true, not several and preset or nil)   -- true: add it, even if it's on the bar already
       remember(e.ident)
       any = true
     end
@@ -1392,8 +1524,8 @@ function B._draw(ctx, track)
       end
       if ImGui.IsKeyPressed(ctx, ImGui.Key_Enter)
          or ImGui.IsKeyPressed(ctx, ImGui.Key_KeypadEnter) then
-        if st.pick then inserted = pick_chosen(st.results[st.sel])
-        else inserted = insert(st.track or track, st.results[st.sel], st.insert_at, st.input) end
+        if st.pick then inserted = pick_chosen(st.results[st.sel], st.preset)
+        else inserted = insert(st.track or track, st.results[st.sel], st.insert_at, st.input, st.preset) end
         if inserted then ImGui.CloseCurrentPopup(ctx); st.open = false end
       end
     end
@@ -1443,7 +1575,7 @@ function B._draw(ctx, track)
         end
         if not (st.pick and not st.single) and ImGui.IsItemHovered(ctx)
            and ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left) then
-          inserted = insert(st.track or track, e, st.insert_at, st.input)
+          inserted = insert(st.track or track, e, st.insert_at, st.input, st.pre_for == e.ident and st.preset or nil)
           if inserted then ImGui.CloseCurrentPopup(ctx); st.open = false end
         end
         if st.sel == i and st.scroll then
@@ -1457,10 +1589,35 @@ function B._draw(ctx, track)
       ImGui.EndChild(ctx)
     end
 
+    -- the selected plugin's presets (its own, then its factory ones): added
+    -- with the one chosen loaded
+    local sel_e = st.results and st.results[st.sel]
+    if st.pre_for ~= (sel_e and sel_e.ident) then st.pre_for, st.preset = sel_e and sel_e.ident, nil end
+    local pres = not (st.pick and not st.single and #(st.chosen or {}) > 0) and presets_of(sel_e)
+    if pres then
+      ImGui.SetNextItemWidth(ctx, 220)
+      if ImGui.BeginCombo(ctx, "##addpre", st.preset or "No preset", ImGui.ComboFlags_HeightLarge) then
+        if ImGui.Selectable(ctx, "No preset (as it loads)", st.preset == nil) then st.preset = nil end
+        if #pres.user > 0 then ImGui.Separator(ctx) end
+        for k, n in ipairs(pres.user) do
+          if ImGui.Selectable(ctx, n .. "##du" .. k, st.preset == n) then st.preset = n end
+        end
+        if #pres.factory > 0 then
+          ImGui.Separator(ctx)
+          ImGui.TextDisabled(ctx, "Factory")
+          for k, n in ipairs(pres.factory) do
+            if ImGui.Selectable(ctx, n .. "##df" .. k, st.preset == n) then st.preset = n end
+          end
+        end
+        ImGui.EndCombo(ctx)
+      end
+      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Added with this preset loaded") end
+      ImGui.SameLine(ctx)
+    end
     local nch = st.pick and #(st.chosen or {}) or 0
     if ST.button(ctx, (nch > 1) and ("Add %d###addbtn"):format(nch) or "Add###addbtn", "main", 90) then
-      if st.pick then inserted = pick_chosen(st.results[st.sel])
-      else inserted = insert(st.track or track, st.results[st.sel], st.insert_at, st.input) end
+      if st.pick then inserted = pick_chosen(st.results[st.sel], st.preset)
+      else inserted = insert(st.track or track, st.results[st.sel], st.insert_at, st.input, st.preset) end
       if inserted then ImGui.CloseCurrentPopup(ctx); st.open = false end
     end
     ImGui.SameLine(ctx)

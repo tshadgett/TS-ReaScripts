@@ -1,5 +1,24 @@
 # ChannelView — changelog
 
+## 4.13.0 — plugins with a preset
+
+### ChannelView
+
+- **Add a plugin with a preset:** a plugin in the add menu that has
+  presets (your own and its factory ones) has a ▸ for them: pick one and
+  the plugin is added with it loaded. The same in the search dialog
+  (beside *Add*) and *New track with plugin*.
+- **Plugin buttons with a preset:** a plugin button on an action bar can
+  load a preset with its plugin: the button's right-click ▸ *Preset*, or
+  the ▸ beside the plugin in *+ Plugin*.
+
+### ChannelView Pro
+
+- **Set crop on a plugin taller than its panel:** the view starts at the
+  crop and follows the edge you drag; an edge out of sight shows as a
+  hollow marker on its ruler, and the size readout gives the crop's
+  corner too.
+
 ## 4.12.0 — cropped plugin windows
 
 ### ChannelView Pro

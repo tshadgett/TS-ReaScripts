@@ -914,6 +914,11 @@ so its probes are the new ones.
   the top of the menu itself works the same way: type, Up and Down to pick,
   Enter to add. It keeps the keyboard while the menu's open: typing with a
   category open types there.
+
+  A plugin with presets (your own and its factory ones) has a ▸ beside
+  it: point at it and pick one, and the plugin is added with that preset
+  loaded. A click on the name adds it as it loads. The search dialog has
+  the same choice beside *Add*, and so has *New track with plugin*.
 * **Gain reduction meter** — a full-height strip down the edge of the panel
   for plugins that report GR to REAPER. Turn it on per plugin (panel menu,
   or the editor) and it saves with that plugin's layout like everything
@@ -1406,7 +1411,9 @@ put them. Every bar is global, not per project.
   hold them. An FX chain button's **When clicked** (its right-click, or in
   Organise actions) is *Add it*, *Replace the plugins* (the chain takes
   their place; the probes, Trimmer and ChannelView Modulators stay) or
-  *Ask each time* (a click asks which, on the web page too).
+  *Ask each time* (a click asks which, on the web page too). A plugin
+  button can add its plugin with a preset: the ▸ beside the plugin in
+  *+ Plugin*, or the button's right-click ▸ *Preset*.
 - **Plugin pictures (Pro).** Rest the pointer on a plugin button, or on a
   plugin in the add-a-plugin list, and a picture of the plugin's window
   shows beside it, so you can tell one instrument from another. The

@@ -369,16 +369,19 @@ local function make(kind)
     end
     if f and new_return(function() return CN.new_track(f, nil, true) end, track, mode) then added = true end
     -- a new track with one plugin on it, named after it
-    local pe = nil
+    local pe, ppre = nil, nil
     if ImGui.BeginMenu(ctx, "   New track with plugin##" .. ID .. "tp") then
-      require("TS_CV_Browser").menu_items(ctx, nil, { pick = function(e) pe = e end, single = true, search = true })
+      require("TS_CV_Browser").menu_items(ctx, nil, { pick = function(e, _, preset) pe, ppre = e, preset end,
+        single = true, search = true, presets = true })
       ImGui.EndMenu(ctx)
     end
     if pe and new_return(function()
         local tr = TO.new_track_at_end()
         if tr then
           reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", pe.short or U.clean_fx_name(pe.name or ""), true)
-          reaper.TrackFX_AddByName(tr, pe.ident, false, -1)
+          local idx = reaper.TrackFX_AddByName(tr, pe.ident, false, -1)
+          -- (picked with one of its presets: loaded)
+          if ppre and idx and idx >= 0 then reaper.TrackFX_SetPreset(tr, idx, ppre) end
         end
         return tr
       end, track, mode) then added = true end
