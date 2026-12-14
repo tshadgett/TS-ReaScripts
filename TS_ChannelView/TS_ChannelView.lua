@@ -1,10 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.13.0
+-- @version 4.13.1
 -- @changelog
---  Add a plugin with a preset: a ▸ beside a plugin with presets in the
---  add menu, a preset choice in the search dialog and New track with
---  plugin, and plugin buttons that load a preset. See the CHANGELOG.
+--  Float the selected plugin: an action for a keyboard shortcut or a
+--  toolbar button, the panel header's Float button for the panel last
+--  clicked. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
@@ -13,6 +13,8 @@
 --  [main]   TS_ChannelView_ToggleMixer.lua
 --  [main]   TS_ChannelView_BypassModulation.lua
 --  [main]   TS_ChannelView_ToggleToolbars.lua
+--  [main]   TS_ChannelView_FloatSelectedPlugin.lua
+--  [main]   TS_ChannelView_SelectedPluginOwnWindow.lua
 --  [webinterface] TS_CV_ActionIcons.json
 --  [nomain] TS_CV_Actions.lua
 --  [nomain] TS_CV_Arrange.lua
