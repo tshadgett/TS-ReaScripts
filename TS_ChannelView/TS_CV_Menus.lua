@@ -22,6 +22,25 @@
 
 local MN = {}
 
+-- The selected plugin's Float and own-window actions
+-- (TS_ChannelView_FloatSelectedPlugin.lua, ..._SelectedPluginOwnWindow.lua)
+-- leave "<float|gui> <fx GUID> <time>": the first window to draw that
+-- plugin's panel takes it, within a second, as its header button would.
+local act = { key = "plugin_act", seen = "", at = -1 }
+local function action_request(fx, req)
+  local now = reaper.time_precise()
+  if now - act.at > 0.05 then act.seen, act.at = reaper.GetExtState("TS_ChannelView", act.key), now end
+  if act.seen == "" or not fx.guid or not act.seen:find(fx.guid, 1, true) then return end
+  local v = reaper.GetExtState("TS_ChannelView", act.key)
+  act.seen = v
+  local what, g, t = v:match("^(%a+) (%S+) ([%d%.]+)$")
+  if g ~= fx.guid then return end
+  reaper.DeleteExtState("TS_ChannelView", act.key, false)
+  act.seen = ""
+  if now - (tonumber(t) or 0) > 1 then return end
+  if what == "float" then req.toggle_float = true elseif what == "gui" then req.toggle_gui = true end
+end
+
 function MN.make(env)
 local ImGui, ctx, app, POP, RACK = env.ImGui, env.ctx, env.app, env.POP, env.RACK
 local S = env.S
@@ -3946,6 +3965,7 @@ end
 -- What a panel asked for this frame (P.draw's req): acted on the same way
 -- wherever it was drawn -- the row, or the Rack view's column.
 local function panel_requests(i, fx, layout, key, req)
+    action_request(fx, req)
     FRM.set(fx, req.form)
     if req.toggle_bypass then
       T.set_enabled(app.track, fx.addr, not T.get_enabled(app.track, fx.addr))

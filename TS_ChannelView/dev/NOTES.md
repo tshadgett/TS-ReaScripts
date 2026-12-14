@@ -1616,6 +1616,22 @@ picker uses an optgroup per group.
   the view are hollow triangles on the ruler (with a tooltip); set_crop
   starts the view 8 px before the crop's corner. Readout "W × H at x, y".
 
+## Plugin window actions (4.13.1)
+
+- TS_ChannelView_FloatSelectedPlugin / _SelectedPluginOwnWindow read the
+  selected plugin (ExtState sel_fx, FB.select: "<track GUID> <fx GUID>")
+  and leave ExtState plugin_act = "<float|gui> <fx GUID> <time>".
+  TS_CV_Menus action_request (top of panel_requests, so ChannelView's row,
+  the rack, pop-outs and the TCP window alike) turns it into
+  req.toggle_float / req.toggle_gui for that panel, the first window to
+  draw it; older than a second, dropped. GetExtState at most every 50 ms,
+  re-read before taking it.
+- Float with no ChannelView window alive (cv_alive, rack_alive,
+  tcp_alive), or the request not taken within 0.4 s (its panel isn't
+  drawn): REAPER's floating window (TrackFX_Show 3/2; top level and input
+  FX only). The own-window action does nothing then.
+- No toolbar toggle state for either.
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

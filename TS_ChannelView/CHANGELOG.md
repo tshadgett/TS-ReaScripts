@@ -1,5 +1,19 @@
 # ChannelView — changelog
 
+## 4.13.1 — plugin window actions
+
+### ChannelView
+
+- **TS_ChannelView_FloatSelectedPlugin**, an action for a keyboard
+  shortcut or a toolbar button: the panel header's Float button, for the
+  selected plugin (the panel last clicked).
+
+### ChannelView Pro
+
+- **TS_ChannelView_SelectedPluginOwnWindow**, an action: the plugin-window
+  button in the selected plugin's header (its controls, its own window,
+  cropped).
+
 ## 4.13.0 — plugins with a preset
 
 ### ChannelView

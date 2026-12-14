@@ -175,6 +175,8 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
 
 - **Switch it** with the panel's plugin-window button (in its header):
   its controls, its own window, and cropped where it has a crop (below).
+  The **TS_ChannelView_SelectedPluginOwnWindow** action does the same for
+  the selected plugin (the panel last clicked), for a keyboard shortcut.
   Or right-click ▸ *Its own window* ▸ *In this panel*; *In every one of
   its panels* makes it that plugin's way everywhere, unless an instance
   says otherwise. How you last left a plugin is how its next new instance
@@ -713,7 +715,9 @@ so its probes are the new ones.
   expanded so nested plugins get their own panel too.
 * Each panel header has the chain position, the plugin name, and four icon
   buttons: collapse, bypass (power), float (opens the plugin's own window)
-  and the panel menu.
+  and the panel menu. The **TS_ChannelView_FloatSelectedPlugin** action
+  does what float does, for the selected plugin (the panel last clicked,
+  outlined), so it can go on a keyboard shortcut or a toolbar button.
 * **Float plugins without controls** (Options ▸ Behaviour): a plugin whose layout has no
   controls — an instrument you'd rather play from its own window, say —
   opens its own window when you come to its track, a moment after so
@@ -2827,6 +2831,8 @@ with it, sent from the selected track. They're in the action list as
 | `TS_ChannelView_ToggleMixer.lua` | the *Toggle mixer view* action, for a shortcut or toolbar |
 | `TS_ChannelView_PatchBay.lua`, `TS_ChannelView_TCP_PatchBay.lua` | open or close the patch bay, in ChannelView or its TCP window (Pro) |
 | `TS_ChannelView_BypassModulation.lua` | the *Bypass modulation* action: every modulator on the selected tracks held still, or moving again |
+| `TS_ChannelView_FloatSelectedPlugin.lua` | the *Float* action: the selected plugin's window opened or closed |
+| `TS_ChannelView_SelectedPluginOwnWindow.lua` | the selected plugin's panel between its controls, its own window and cropped (Pro) |
 | `TS_ChannelView_ToggleToolbars.lua` | the *Show/hide toolbars* action: ChannelView's drawers hidden, or the same ones back |
 | `TS_ChannelView_ToggleRackToolbars.lua` | the same for the Rack's drawers (Pro) |
 | `TS_CV_Toolbar.lua` | an action bar: its buttons, menus, switches, icon picker |
