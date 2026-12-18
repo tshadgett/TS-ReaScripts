@@ -1,5 +1,11 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.7
+
+- **Windows:** plugins no longer show through in a popped-out panel's
+  floating window (Division Reverb and others that draw with GDI).
+- A docked popped-out panel finds its own window without js_ReaScriptAPI.
+
 ## 4.14.0 — Stacks, and links on a plugin's own window
 
 ### ChannelView
