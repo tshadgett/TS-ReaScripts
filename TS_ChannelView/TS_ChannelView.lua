@@ -1,10 +1,11 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.13.1
+-- @version 4.14.0
 -- @changelog
---  Float the selected plugin: an action for a keyboard shortcut or a
---  toolbar button, the panel header's Float button for the panel last
---  clicked. See the CHANGELOG.
+--  Fixed: a bar action that removed the shown track stopped ChannelView.
+--  Pro: Stacks (plugins' own windows under one another, each stack
+--  filling the row) and Linked (macros and modulators on a plugin's own
+--  window). See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
@@ -24,6 +25,7 @@
 --  [nomain] TS_CV_Units.lua
 --  [nomain] TS_CV_ReaFX.lua
 --  [nomain] TS_CV_ModRack.lua
+--  [nomain] TS_CV_Stacks.lua
 --  [nomain] TS_CV_ModPat.lua
 --  [nomain] TS_CV_Busy.lua
 --  [nomain] TS_CV_MidiLearn.lua
