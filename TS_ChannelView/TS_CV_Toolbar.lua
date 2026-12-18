@@ -841,7 +841,7 @@ local function press(ctx, i, it, x, y, bw, bh, dir)
     (it.label ~= "" and it.label) or name
          or ("Action not found: " .. tostring(it.cmd)),
     hovered, false)
-  if pressed and id then reaper.Main_OnCommand(id, 0) end
+  if pressed and id then TB.exec(id) end
   return hovered, held, on, id
 end
 
@@ -1560,6 +1560,13 @@ function TB.run_fx(it)
   FB.run(it)
 end
 
+-- An action, run once the window's frame is done: one that removes the
+-- track (or the plugin) being drawn mustn't do it halfway through.
+function TB.exec(id)
+  if not id then return end
+  reaper.defer(function() reaper.Main_OnCommand(id, 0) end)
+end
+
 -- Runs a stored item, for the settings menu's overflow list.
 function TB.run(it)
   local sw = TB.switch_of(it)
@@ -1569,7 +1576,7 @@ function TB.run(it)
   end
   if FB.kind(it) then TB.run_fx(it) return end
   local id = it and TB.resolve(it.cmd)
-  if id then reaper.Main_OnCommand(id, 0) end
+  if id then TB.exec(id) end
 end
 
 function TB.label_of(it)
@@ -1752,7 +1759,7 @@ function TB.menu_entries(ctx, items, path)
       local on = id and reaper.GetToggleCommandStateEx(0, id) == 1
       local label = (it.label ~= "" and it.label) or TB.action_name(id) or ("not found: " .. tostring(it.cmd))
       if ImGui.MenuItem(ctx, pad .. label .. key, nil, on, id ~= nil) and id then
-        reaper.Main_OnCommand(id, 0)
+        TB.exec(id)
       end
       if marks then row_icon(ctx, vi, ih, strip, iw) end
     end

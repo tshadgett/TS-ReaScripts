@@ -801,9 +801,27 @@ end
 -- the other, and the marker says which. Past the last panel is the end
 -- of the chain.
 -- Returns { parent, gap, x, into = container node or nil }, or nil.
-local function drop_under(mx)
+local function drop_under(mx, my)
   local rects = app.panel_rects
   if #rects == 0 then return nil end
+  -- (Stacks: a panel with another above or below it in its column takes
+  -- the drop above or below it, the marker across)
+  if my and rects[1].stacked then
+    for k, r in ipairs(rects) do
+      local fx = app.chain[r.chain_i]
+      local up, down = rects[k - 1], rects[k + 1]
+      local in_stack = (up and up.x == r.x) or (down and down.x == r.x)
+      if fx and in_stack and mx >= r.x and mx < r.x + r.w and my >= r.y - C.PANEL_GAP and my < r.y + (r.h or 0) then
+        local into = fx.ancestors and fx.ancestors[#fx.ancestors] or nil
+        if my < r.y + (r.h or 0) * 0.5 then
+          return { parent = fx.parent_path or {}, gap = fx.index or 0,
+                   y = r.y - C.PANEL_GAP * 0.5, x0 = r.x, x1 = r.x + r.w, into = into }
+        end
+        return { parent = fx.parent_path or {}, gap = (fx.index or 0) + 1,
+                 y = r.y + (r.h or 0) + C.PANEL_GAP * 0.5, x0 = r.x, x1 = r.x + r.w, into = into }
+      end
+    end
+  end
   for _, r in ipairs(rects) do
     local fx = app.chain[r.chain_i]
     if fx and mx < r.x + r.w + C.PANEL_GAP then
@@ -1841,10 +1859,10 @@ function POP.window(w, now)
           P.SITE = nil
           P.FILL_W = nil
           wd, ht = pw, h
-          -- not here: dragging (it moves plugins in ChannelView's row),
-          -- Alt+click remove (asked before the frame), and modulator drops
-          -- (a modulator is ChannelView's track's)
-          req.begin_drag, req.remove, req.mod_drop = nil, nil, nil
+          -- not here: dragging (it moves plugins in ChannelView's row) and
+          -- Alt+click remove (asked before the frame). A ◯ dropped here
+          -- links it when it's on the source's track (MR.drag_for).
+          req.begin_drag, req.remove = nil, nil
           panel_requests(k, it.fx, layout, key, req)
           if req.open_menu or req.ctx_control then view.menu_track = it.tr end
         end)
@@ -1991,8 +2009,16 @@ local function panel_row(row_h, row_w)
       -- and both show their input and output (P.shares_io): shared[i], panels i
       -- and i + 1. Not on a blind compare's boxes, nor where their tops
       -- differ.
+      -- Stacks (Options ▸ Panels ▸ Arrangement): panels in columns, one
+      -- under another where there's room (TS_CV_Stacks); read once a frame,
+      -- every plugin asked for its size again when it changes
+      local stacks = not RACK and reaper.GetExtState(C.EXT_SECT, "stacks") == "1"
+      if stacks ~= (app.stacks_was or false) then
+        app.stacks_was = stacks
+        if P.PW and P.PW.restack then P.PW.restack() end
+      end
       local shared = {}
-      do
+      if not stacks then
         local blind = POP.CMP and POP.CMP.blind(app.track)
         for i = 1, #app.chain - 1 do
           local a, b = app.chain[i], app.chain[i + 1]
@@ -2015,7 +2041,7 @@ local function panel_row(row_h, row_w)
       -- Centring needs the row's full width up front, so measure first.
       -- Only worth it when everything fits; once the panels overflow they
       -- pack left and the row scrolls, which is the only sane behaviour.
-      if C.ROW_ALIGN == "centre" and #app.chain > 0 then
+      if C.ROW_ALIGN == "centre" and #app.chain > 0 and not stacks then
         local total = C.PANEL_GAP + C.ADD_TILE_W
         local fst0 = frozen_state()
         if fst0.levels > 0 then total = total + #frozen_names(fst0) * (26 + C.PANEL_GAP) end
@@ -2056,8 +2082,61 @@ local function panel_row(row_h, row_w)
         ImGui.TextDisabled(ctx, "No plugins on this track yet \u{2014}")
         ImGui.SameLine(ctx)
       end
+      -- (Stacks: arranged all at once, then drawn column by column: a
+      -- plugin's own window at its own size, under the one before it where
+      -- it fits; controls in the room left under it; the rest (folded,
+      -- containers, canvases, locked) a column of their own. A column of
+      -- plugins' windows alone is scaled to reach the row's foot, and every
+      -- panel in a column is its width.)
+      local by, sx0, items
+      if stacks then
+        items = {}
+        for i, fx in ipairs(app.chain) do
+          local lay, k = layout_for(fx)
+          local blind = POP.CMP and POP.CMP.side_of(app.track, fx.guid) and POP.CMP.blind(app.track)
+          local io = io_of(i, fx, lay)
+          local it = { kind = "alone" }
+          it.width_at = function(h)
+            local has_meter = M.meter_of(lay) ~= nil and T.reports_gr(app.track, fx.addr, fx.guid)
+            return P.width(P.visible(P.form_layout(lay, h).controls or {}, app.track, fx), h,
+                           St.is_collapsed(fx.guid), has_meter, k, io, St.is_gr_open(fx.guid), M.locked(lay),
+                           (not P.own_eq(k) and not P.own_rc(k)) and P.canvas_of(lay) or nil)
+          end
+          if not (St.is_collapsed(fx.guid) or fx.is_container or fx.container_panel or (drop[i] or 0) > 0 or blind) then
+            if P.PW and P.PW.ok() and P.PW.HOST and P.PW.showing(app.track, fx, lay) then
+              local pw, ph0, cw, ch, fixed = P.plugin_panel_natural(fx, io)
+              -- (one not open yet, out of sight: opened, hidden, for its size)
+              if not pw and P.PW.prime then P.PW.prime(ctx, app.track, fx, lay) end
+              if pw then
+                it.kind, it.pw, it.ph, it.cw, it.ch, it.fixed = "rigid", pw, ph0, cw, ch, fixed
+              else
+                it.width_at = function(h) return P.plugin_panel_w(fx, h, io) end
+              end
+            elseif not (M.locked(lay) or P.canvas_of(lay) or P.own_eq(k) or P.own_rc(k) or P.own_trim(k)) then
+              it.kind = "fluid"
+              it.min_h = P.head_h() + P.footer_h() + C.PANEL_PAD * 2 + C.GRID_TOP_PAD + C.CELL_H
+            end
+          end
+          items[i] = it
+        end
+        by = require("TS_CV_Stacks").layout(items, inner_h, C.PANEL_GAP, 1.5)
+        sx0 = ImGui.GetCursorScreenPos(ctx)
+      end
+      if P.PW then P.PW.STACK = stacks end
+      -- (a panel drawn wider than its column was reckoned: the columns
+      -- after it moved along by that)
+      local col_x, shift, over = nil, 0, 0
       for i, fx in ipairs(app.chain) do
-        if i > 1 then ImGui.SameLine(ctx, 0, C.PANEL_GAP) end
+        local ph = panel_h(i)
+        local b = by and by[i]
+        if b then
+          if b.x ~= col_x then col_x, shift, over = b.x, shift + over, 0 end
+          ph = b.h
+          if items[i].kind == "alone" then ph = panel_h(i) end
+          P.FILL_W = b.w
+          if P.PW and P.PW.SK then P.PW.SK[fx.guid] = b.k end
+          ImGui.SetCursorScreenPos(ctx, sx0 + b.x + shift, row_top + b.y)
+        elseif i > 1 then ImGui.SameLine(ctx, 0, C.PANEL_GAP) end
         -- the meter this panel shares with the one before it, in the gap
         if shared[i - 1] then
           local gx, gy0 = ImGui.GetCursorScreenPos(ctx)
@@ -2069,8 +2148,9 @@ local function panel_row(row_h, row_w)
                         app.track, app.chain[i - 1], fx)
           ImGui.SetCursorScreenPos(ctx, nx, gy0)
         end
-        local px = ImGui.GetCursorScreenPos(ctx)
-        local py = row_top + (drop[i] or 0)
+        local px, py = ImGui.GetCursorScreenPos(ctx)
+        if not b then py = row_top + (drop[i] or 0) end
+        if b and (drop[i] or 0) > 0 then py = py + drop[i] end
         ImGui.SetCursorScreenPos(ctx, px, py)
         local layout, key = layout_for(fx)
         local is_src = app.drag ~= nil and app.drag.guid == fx.guid
@@ -2078,11 +2158,15 @@ local function panel_row(row_h, row_w)
         -- compared blind: a numbered box instead (TS_CV_Compare)
         local cmp = POP.CMP and POP.CMP.side_of(app.track, fx.guid)
         if cmp and POP.CMP.blind(app.track) then
-          w, req = POP.CMP.blind_panel(ctx, app.track, fx, panel_h(i)), {}
+          w, req = POP.CMP.blind_panel(ctx, app.track, fx, ph), {}
         else
           if shared[i - 1] or shared[i] then P.io_next = { l = shared[i - 1] or false, r = shared[i] or false } end
-          w, req = P.draw(ctx, app.track, fx, layout, key, panel_h(i), i, is_src)
+          w, req = P.draw(ctx, app.track, fx, layout, key, ph, i, is_src)
           P.io_next = nil
+        end
+        if b then
+          P.FILL_W = nil
+          if (w or 0) > b.w then over = math.max(over, w - b.w) end
         end
 
         app.panel_rects[#app.panel_rects + 1] = {
@@ -2090,6 +2174,8 @@ local function panel_row(row_h, row_w)
           x         = px,
           y         = py,
           w         = w,
+          h         = ph,
+          stacked   = by ~= nil or nil,
         }
 
         panel_requests(i, fx, layout, key, req)
@@ -2098,7 +2184,11 @@ local function panel_row(row_h, row_w)
       -- Trailing tile: adds to the END of the chain. Inserting at a
       -- specific point is the panel menu's "Insert plugin before/after",
       -- which knows which slot it's next to.
-      if #app.chain > 0 then
+      if P.PW then P.PW.STACK = false end
+      if by and #app.chain > 0 then
+        local last = by[#app.chain]
+        ImGui.SetCursorScreenPos(ctx, sx0 + last.x + shift + over + last.w + C.PANEL_GAP, row_top)
+      elseif #app.chain > 0 then
         ImGui.SameLine(ctx, 0, C.PANEL_GAP)
         ImGui.SetCursorScreenPos(ctx, ImGui.GetCursorScreenPos(ctx), row_top)
       end
@@ -2128,7 +2218,7 @@ local function panel_row(row_h, row_w)
     -- one, and says which.
     if app.drag then
       local mx, my = ImGui.GetMousePos(ctx)
-      local drop = app.track and drop_under(mx) or nil
+      local drop = app.track and drop_under(mx, my) or nil
       -- dragged out of the window: a popped-out copy (Pro), into the
       -- popped-out window it's over or one of its own
       local r = app.win_rect
@@ -2151,10 +2241,15 @@ local function panel_row(row_h, row_w)
         local rx, wy = ImGui.GetWindowPos(ctx)
         local ww, wh = ImGui.GetWindowSize(ctx)
         -- (before the first panel: inside the row's left edge)
-        local dx = math.max(drop.x, rx + 2)
         ImGui.DrawList_PushClipRect(dl, rx, wy, rx + ww, wy + wh, false)
-        ImGui.DrawList_AddRectFilled(dl, dx - 1.5, wy + 2,
-          dx + 1.5, wy + wh - 2, drop.into and C.COL.brk_container or C.COL.drop_marker, 1.0)
+        local mcol = drop.into and C.COL.brk_container or C.COL.drop_marker
+        if drop.y then
+          -- (Stacks: between two panels in a column, across it)
+          ImGui.DrawList_AddRectFilled(dl, drop.x0, drop.y - 1.5, drop.x1, drop.y + 1.5, mcol, 1.0)
+        else
+          local dx = math.max(drop.x, rx + 2)
+          ImGui.DrawList_AddRectFilled(dl, dx - 1.5, wy + 2, dx + 1.5, wy + wh - 2, mcol, 1.0)
+        end
         ImGui.DrawList_PopClipRect(dl)
         if drop.into then
           ImGui.SetTooltip(ctx, "Into " .. box_label(drop.into))
@@ -2255,9 +2350,27 @@ POP.rack_height = rack_height
 
 -- where a dragged panel would land: above or below the panel under the
 -- pointer (the column's take on drop_under)
-local function rack_drop(my)
+local function rack_drop(my, mx)
   local rects = app.panel_rects
   if #rects == 0 then return nil end
+  -- (Stacks: a panel beside another on its shelf takes the drop left or
+  -- right of it, the marker down)
+  if mx and rects[1].stacked then
+    for k, r in ipairs(rects) do
+      local fx = app.chain[r.chain_i]
+      local l, rt = rects[k - 1], rects[k + 1]
+      local on_shelf = (l and l.y == r.y) or (rt and rt.y == r.y)
+      if fx and on_shelf and my >= r.y and my < r.y + r.h and mx >= r.x - C.PANEL_GAP and mx < r.x + r.w then
+        local into = fx.ancestors and fx.ancestors[#fx.ancestors] or nil
+        if mx < r.x + r.w * 0.5 then
+          return { parent = fx.parent_path or {}, gap = fx.index or 0,
+                   x = r.x - C.PANEL_GAP * 0.5, y0 = r.y, y1 = r.y + r.h, into = into }
+        end
+        return { parent = fx.parent_path or {}, gap = (fx.index or 0) + 1,
+                 x = r.x + r.w + C.PANEL_GAP * 0.5, y0 = r.y, y1 = r.y + r.h, into = into }
+      end
+    end
+  end
   for _, r in ipairs(rects) do
     local fx = app.chain[r.chain_i]
     if fx and my < r.y + r.h + C.PANEL_GAP then
@@ -2431,27 +2544,76 @@ local function rack_inside(rack_w)
       end
     end
     for _, l in pairs(starts) do table.sort(l, function(a, c) return a.row < c.row end) end
+    -- Stacks (Options ▸ Rack ▸ Panels ▸ Arrangement): plugins' own windows
+    -- side by side where they fit the column, read across each shelf, then
+    -- down; a shelf of them scaled to the column's width (TS_CV_Stacks,
+    -- turned on its side: across a shelf is a stack's height). The rest
+    -- (controls, folded, in a container, wider than the column) a shelf of
+    -- their own, as without.
+    local shelves = ED.PRO and reaper.GetExtState(C.EXT_SECT, "rack_stacks") == "1"
+    if shelves ~= (app.rack_stacks_was or false) then
+      app.rack_stacks_was = shelves
+      if P.PW and P.PW.restack then P.PW.restack() end
+    end
+    local by, items
+    if shelves then
+      items = {}
+      for i, fx in ipairs(app.chain) do
+        local lay, k = layout_for(fx)
+        local gut = indent(i)
+        local it = { kind = "alone", width_at = function() return rack_height(fx, lay, k, rack_w - gut) end }
+        local blind = POP.CMP and POP.CMP.side_of(app.track, fx.guid) and POP.CMP.blind(app.track)
+        if gut == 0 and not (St.is_collapsed(fx.guid) or fx.is_container or fx.container_panel or blind)
+           and P.PW and P.PW.ok() and P.PW.HOST and P.PW.showing(app.track, fx, lay) then
+          local pw, ph0, cw, ch, fixed = P.plugin_panel_natural(fx, P.has_io(app.track, fx, lay))
+          -- (one not open yet, out of sight: opened, hidden, for its size)
+          if not pw and P.PW.prime then P.PW.prime(ctx, app.track, fx, lay) end
+          if pw and pw + cw <= rack_w then
+            it.kind, it.pw, it.ph, it.cw, it.ch, it.fixed = "rigid", ph0, pw, ch, cw, fixed
+          end
+        end
+        items[i] = it
+      end
+      by = require("TS_CV_Stacks").layout(items, rack_w, C.PANEL_GAP, 1.5)
+    end
+    if P.PW then P.PW.STACK = shelves end
     local strip_y = {}
+    local shelf, shelf_y
     for i, fx in ipairs(app.chain) do
       local gut = indent(i)
       local pw = rack_w - gut
       P.FILL_W = pw
-      for _, b in ipairs(starts[i] or {}) do
-        ImGui.SetCursorScreenPos(ctx, colx, select(2, ImGui.GetCursorScreenPos(ctx)))
-        strip_y[b] = rack_brk_strip(b, colx, rack_w)
+      local b = by and by[i]
+      local beside = b and shelf == b.x
+      if not beside then
+        for _, bk in ipairs(starts[i] or {}) do
+          ImGui.SetCursorScreenPos(ctx, colx, select(2, ImGui.GetCursorScreenPos(ctx)))
+          strip_y[bk] = rack_brk_strip(bk, colx, rack_w)
+        end
+        if b then shelf, shelf_y = b.x, select(2, ImGui.GetCursorScreenPos(ctx)) end
       end
       local layout, key = layout_for(fx)
       local h = rack_height(fx, layout, key, pw)
       local _, py = ImGui.GetCursorScreenPos(ctx)
       local px = colx + gut
+      local rigid = b and items[i].kind == "rigid"
+      if rigid then
+        -- (a plugin on a shelf: drawn as in ChannelView's row, its plate
+        -- the shelf's share, its height the shelf's)
+        px, py, h = colx + b.y, shelf_y, b.w
+        P.FILL_W, P.RACK = b.h, false
+        if P.PW.SK then P.PW.SK[fx.guid] = b.k end
+      end
       ImGui.SetCursorScreenPos(ctx, px, py)
       local is_src = app.drag ~= nil and app.drag.guid == fx.guid
       local w, req = P.draw(ctx, app.track, fx, layout, key, h, i, is_src)
-      app.panel_rects[#app.panel_rects + 1] = { chain_i = i, x = px, y = py, w = w, h = h }
+      P.RACK = true
+      app.panel_rects[#app.panel_rects + 1] = { chain_i = i, x = px, y = py, w = w, h = h, stacked = by ~= nil or nil }
       panel_requests(i, fx, layout, key, req)
       ImGui.SetCursorScreenPos(ctx, colx, py + h + C.PANEL_GAP)
     end
     P.FILL_W = nil
+    if P.PW then P.PW.STACK = false end
     if #app.chain > 0 then
       local keep_x, keep_y = ImGui.GetCursorScreenPos(ctx)
       rack_brk_lines(colx, strip_y)
@@ -2469,15 +2631,21 @@ local function rack_inside(rack_w)
   -- a panel being dragged: the drop marker across the column
   if app.drag then
     local _, my = ImGui.GetMousePos(ctx)
-    local drop = app.track and rack_drop(my) or nil
+    local mx = ImGui.GetMousePos(ctx)
+    local drop = app.track and rack_drop(my, mx) or nil
     app.drop_gap = drop
     if drop then
       local dl = ImGui.GetForegroundDrawList(ctx)
       local wx, wy = ImGui.GetWindowPos(ctx)
       local ww, wh = ImGui.GetWindowSize(ctx)
       ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + wh, false)
-      ImGui.DrawList_AddRectFilled(dl, wx + 2, drop.y - 1.5, wx + ww - 2, drop.y + 1.5,
-        drop.into and C.COL.brk_container or C.COL.drop_marker, 1.0)
+      if drop.x then
+        ImGui.DrawList_AddRectFilled(dl, drop.x - 1.5, drop.y0, drop.x + 1.5, drop.y1,
+          drop.into and C.COL.brk_container or C.COL.drop_marker, 1.0)
+      else
+        ImGui.DrawList_AddRectFilled(dl, wx + 2, drop.y - 1.5, wx + ww - 2, drop.y + 1.5,
+          drop.into and C.COL.brk_container or C.COL.drop_marker, 1.0)
+      end
       ImGui.DrawList_PopClipRect(dl)
       if drop.into then ImGui.SetTooltip(ctx, "Into " .. box_label(drop.into)) end
     end
@@ -2913,6 +3081,9 @@ local function frame()
     local ch_w   = CH.width(CH.is_collapsed())
     -- The master has no Receives panel: every track feeds it, and the
     -- list would only ever be the odd real send to the master.
+    -- (a track removed since the frame began -- by an action, or another
+    -- script: the selection followed again before anything reads it)
+    if app.track ~= nil and not track_valid(app.track) then follow_selection() end
     local on_master = app.track ~= nil and app.track == reaper.GetMasterTrack(0)
     -- (any of the four can be hidden from the View menu)
     local ma_on, mo_on = app.aux.macros, app.aux.mods

@@ -1314,6 +1314,25 @@ local function page_extra(ctx, tab, page)
       ImGui.EndCombo(ctx)
     end
   end
+  -- ChannelView's row, the TCP window's open row: one row, or Stacks
+  -- (TS_CV_Stacks; read by the row each frame)
+  local stk = page == "panels" and ({ cv = "stacks", tcp = "tcp_stacks", rack = "rack_stacks" })[tab]
+  if stk then
+    section(ctx, "Arrangement", true)
+    if not ED.PRO then ImGui.BeginDisabled(ctx, true) end
+    row(ctx, "Panels")
+    local on = reaper.GetExtState(C.EXT_SECT, stk) == "1"
+    local rack = tab == "rack"
+    local pick = ST.seg(ctx, "##vo_stk", { { rack and "One per row" or "One row", "row" }, { "Stacks", "stacks" } },
+                        on and "stacks" or "row")
+    if pick then reaper.SetExtState(C.EXT_SECT, stk, pick == "stacks" and "1" or "0", true) end
+    if rack then
+      tip(ctx, "One per row: every panel the column's width.\nStacks: plugins side by side where there's room;\nread across, then down.")
+    else
+      tip(ctx, "One row: every panel the row's height.\nStacks: a panel goes under the one before it where there's\nroom; read down each stack, then across.")
+    end
+    if not ED.PRO then ImGui.EndDisabled(ctx) end
+  end
 end
 
 -- SWS's own auto colouring or auto layout on: it would fight the rules.

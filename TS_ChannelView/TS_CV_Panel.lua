@@ -46,13 +46,15 @@ local P   = {}
 local ImGui
 -- (Pro, with the TS_FXFrame extension: a plugin's own window in its panel)
 P.PW = ED.module("TS_CV_PluginWindow")
+-- (...and its links, in a strip under it: TS_CV_PluginLinks)
+P.PL = ED.module("TS_CV_PluginLinks")
 local panel_at = {}
 
 -- (Pro's modules, the canvases, Trimmer and finishes, only when they're
 -- there: TS_CV_Edition)
 function P.attach(imgui)
   ImGui = imgui; PU.attach(imgui); require("TS_CV_GainCheck").attach(imgui)
-  for _, m in ipairs({ EQP, CP, MP, RP, TRP, FN, VU, P.PW }) do if m then m.attach(imgui) end end
+  for _, m in ipairs({ EQP, CP, MP, RP, TRP, FN, VU, P.PW, P.PL }) do if m then m.attach(imgui) end end
 end
 -- Whether `key` is a plugin with a panel of its own (Pro): ReaEQ, ReaComp,
 -- the Trimmer. Without Pro, each is an ordinary plugin's panel.
@@ -1647,7 +1649,18 @@ end
 -- (Pro, TS_FXFrame) a panel showing the plugin's own window: as wide as
 -- the plugin, its meters either side (TS_CV_PluginWindow)
 function P.plugin_panel_w(fx, avail_h, has_io)
-  return math.max(C.PANEL_MIN_W, P.PW.body_w(fx, avail_h - P.head_h() - P.footer_h()) + io_w(has_io))
+  local sh = P.PL and P.PL.reserve(fx) or 0
+  return math.max(C.PANEL_MIN_W, P.PW.body_w(fx, avail_h - P.head_h() - P.footer_h() - sh) + io_w(has_io))
+end
+
+-- (Stacks, TS_CV_Stacks) a panel showing the plugin's own window: the
+-- plugin at its own size (w, h), what the panel adds round it (across,
+-- down), and whether it keeps that size; nil before it's open
+function P.plugin_panel_natural(fx, has_io)
+  local bw, bh, padw, padh, fixed = P.PW.natural(fx)
+  if not bw then return nil end
+  local sh = P.PL and P.PL.reserve(fx) or 0
+  return bw, bh, padw + io_w(has_io), padh + P.head_h() + P.footer_h() + sh, fixed
 end
 
 function P.width(n_or_controls, avail_h, collapsed, has_meter, key, has_io, has_trace, lock, canvas)
@@ -4077,8 +4090,8 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
         W.mod_corner_col(dl, cell_x + cell_w, cell_y, 6, C.COL.brk_container)
       end
       -- a modulator's link being dragged in: this control takes it
-      if MR.drag then
-        local mx, my = ImGui.GetMousePos(ctx)
+      if MR.drag_for(track) then
+        local mx, my = MR.drop_at(ctx, ImGui)
         if mx >= cell_x and mx < cell_x + cell_w and my >= cell_y and my < cell_y + cell_h then
           local col = MR.drag.mod.col
           -- a two-parameter control: the half (or middle) under the pointer
@@ -4098,7 +4111,7 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
             else ImGui.DrawList_AddCircle(dl, dk.cx, dk.cy, dk.r + 9, col, 32, 2.0) end
           elseif kn then ImGui.DrawList_AddCircle(dl, kn.cx, kn.cy, kn.r + 9, col, 32, 2.0)
           else ImGui.DrawList_AddRect(dl, cell_x + 1, cell_y + 1, cell_x + cell_w - 1, cell_y + cell_h - 1, col, 4, 0, 2.0) end
-          if ImGui.IsMouseReleased(ctx, ImGui.MouseButton_Left) then
+          if MR.let_go(ctx, ImGui) then
             req.mod_drop = { mod = MR.drag.mod, k = MR.drag.k or 1, path = fx.path_t, param = dp,
                              guid = fx.guid, was = dwas, label = label , centre = ctl.bipolar or nil }
           end
@@ -4798,7 +4811,7 @@ function P.rack_height(track, fx, layout, key, w, shared)
   if P.PW and P.PW.ok() and P.PW.HOST and not fx.is_container and not fx.container_panel
      and P.PW.showing(track, fx, layout) then
     gr_across[fx.guid] = nil
-    return base + P.PW.body_h(fx, w - io_w(io))
+    return base + P.PW.body_h(fx, w - io_w(io)) + (P.PL and P.PL.reserve(fx) or 0)
   end
   local vis = P.visible(layout.controls or {}, track, fx)
   local lock = M.locked(layout)
@@ -5160,6 +5173,9 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
   local off = math.floor((w - nat_w) * 0.5)
   -- the rack: every panel the column's width, its body all of it
   if P.RACK and P.FILL_W then w, nat_w, off = P.FILL_W, P.FILL_W, 0 end
+  -- (Stacks: a plugin's own window centred in a body as wide as its
+  -- column, the space round it all one colour)
+  if pw_on and P.FILL_W and P.PW.STACK and not P.RACK and w == P.FILL_W then nat_w, off = w, 0 end
 
   local pn_x, pn_y = ImGui.GetCursorPos(ctx)
   fold_req = false
@@ -5287,7 +5303,12 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
                           y + P.head_h() + C.PANEL_PAD, C.IO_COL_W, bh - C.PANEL_PAD * 2, track, fx, enabled, io) then
           ex, ew = bx + (io_l(io) and C.IO_COL_W + C.PANEL_PAD or 0), bw - io_w(io)
         end
-        P.PW.draw(ctx, dl, ex, y + P.head_h(), ew, bh, track, fx, P.RACK, key, own)
+        -- its links in a strip under it (TS_CV_PluginLinks)
+        local sh = P.PL and P.PL.reserve(fx) or 0
+        P.PW.draw(ctx, dl, ex, y + P.head_h(), ew, bh - sh, track, fx, P.RACK, key, own)
+        if P.PL then
+          P.PL.draw(ctx, dl, ex, y + P.head_h() + bh - sh, ew, sh, track, fx, req, ex, y + P.head_h(), ew, bh)
+        end
       elseif is_trim then
         TRP.draw(ctx, dl, bx, y + P.head_h(), bw, wh - P.head_h() - fh, track, fx, req)
       elseif is_eq then

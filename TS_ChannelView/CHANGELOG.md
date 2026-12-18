@@ -1,5 +1,32 @@
 # ChannelView — changelog
 
+## 4.14.0 — Stacks, and links on a plugin's own window
+
+### ChannelView
+
+- **Fixed:** an action on an action bar that removes the track ChannelView
+  shows (*Track: Remove tracks*) stopped ChannelView. Bar actions now run
+  once the window has finished drawing.
+
+### ChannelView Pro
+
+- **Stacks** (Options ▸ Panels ▸ *Arrangement*): plugins' own windows
+  under one another where they fit the row's height, read down each
+  stack, then across; ChannelView's controls take the room left under a
+  plugin. Each stack is scaled to reach the foot of the row (at most
+  150%) and its panels share one width. In the rack, side by side across
+  the column instead; and in the TCP window's open row. Each window has
+  its own setting.
+- **Linked:** a strip under a plugin's own window for macros and
+  modulators. Drop a source on the panel and move a control in the
+  plugin to link it; click a link for its range (a bar with both ends to
+  drag), Invert / Bipolar or Swap / Whole range, and Unlink.
+- **Macros and modulators** drop onto popped-out panels, and from the
+  rack or the TCP window onto a panel in another of them.
+- **Fixed:** docking a popped-out panel that showed a plugin's own window
+  floated the plugin and left the panel "Waiting for this window…"
+  (needs js_ReaScriptAPI).
+
 ## 4.13.1 — plugin window actions
 
 ### ChannelView

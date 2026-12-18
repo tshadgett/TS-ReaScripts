@@ -68,7 +68,62 @@ local pending_popup     -- a popup to open at panel level next frame
 
 -- linking, shared with TS_CV_Panel for the frame
 MR.hover = nil          -- guid of the source whose ◯ is hovered
-MR.drag = nil           -- { mod, k, x, y } while a ◯ is being dragged
+MR.drag = nil           -- { mod, k, x, y, track } while a ◯ is being dragged
+-- A ◯ let go in another script's window (ChannelView, the Rack, the TCP
+-- window are a script each): it says so, ExtState "mod_drop" = "<script>
+-- <track guid> <source guid> <k> <x> <y> <time>" (screen pixels), and the
+-- others take it as a drag let go there, for a frame (MR.drag.remote).
+local DROP_KEY = "mod_drop"
+MR.SELF = ("%x%x"):format(math.random(1, 0x7fffffff), math.floor(reaper.time_precise() * 1000) % 0xffff)
+local drop_seen = ""
+local function publish_drop(d)
+  if not (reaper.SetExtState and reaper.GetMousePosition and reaper.ValidatePtr2) then return end
+  if not (d.track and reaper.ValidatePtr2(0, d.track, "MediaTrack*")) then return end
+  local x, y = reaper.GetMousePosition()
+  reaper.SetExtState(C.EXT_SECT, DROP_KEY, ("%s %s %s %d %d %d %.3f"):format(MR.SELF,
+    reaper.GetTrackGUID(d.track), d.mod.guid, d.k or 1, x, y, reaper.time_precise()), false)
+end
+local function track_by_guid(g)
+  local m = reaper.GetMasterTrack(0)
+  if reaper.GetTrackGUID(m) == g then return m end
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local tr = reaper.GetTrack(0, i)
+    if reaper.GetTrackGUID(tr) == g then return tr end
+  end
+end
+local function take_drop()
+  if not reaper.GetExtState then return end
+  local v = reaper.GetExtState(C.EXT_SECT, DROP_KEY)
+  if v == "" or v == drop_seen then return end
+  drop_seen = v
+  local who, tg, sg, k, x, y, t = v:match("^(%S+) (%S+) (%S+) (%d+) (%-?%d+) (%-?%d+) ([%d%.]+)$")
+  if not who or who == MR.SELF or reaper.time_precise() - tonumber(t) > 0.5 then return end
+  local tr = track_by_guid(tg)
+  local src = tr and MD.find(tr, sg)
+  if src then
+    MR.drag = { mod = src, k = tonumber(k), track = tr, done = true, remote = { tonumber(x), tonumber(y) } }
+  end
+end
+
+-- Where the drag is (one let go in another window: where it was let go),
+-- and whether it's let go this frame.
+-- (`im`: the caller's ImGui, when this module hasn't been given one)
+function MR.drop_at(ctx, im)
+  local I, d = im or ImGui, MR.drag
+  if d and d.remote then return I.PointConvertNative(ctx, d.remote[1], d.remote[2], false) end
+  return I.GetMousePos(ctx)
+end
+function MR.let_go(ctx, im)
+  local I, d = im or ImGui, MR.drag
+  if d and d.remote then return true end
+  return I.IsMouseReleased(ctx, I.MouseButton_Left)
+end
+
+-- A drag's source can link a control on its own track only.
+function MR.drag_for(track)
+  local d = MR.drag
+  return (d and (d.track == nil or d.track == track)) and d or nil
+end
 MR.handles = {}         -- guid[#k] -> x, y of its ◯ this frame
 local seen = {}         -- guid -> { {x,y,key}, ... } its controls drawn this frame
 local hover_next
@@ -78,6 +133,9 @@ MR.ctl_hover_prev = nil -- ...last frame's, for lighting its source (drawn first
 MR.bar_at = {}          -- "macros"/"mods" -> the slim bar's middle, when folded
 
 function MR.begin_frame()
+  -- (let go last frame: every window has seen the drop by now)
+  if MR.drag and MR.drag.done then MR.drag = nil end
+  take_drop()
   MR.hover, hover_next = hover_next, nil
   MR.ctl_hover_prev, MR.ctl_hover = MR.ctl_hover, nil
   seen = {}
@@ -377,6 +435,7 @@ end
 
 -- A link handle (◯): hover shows its lines, drag links. `k` is which
 -- output it links (an XY pad's X or Y).
+local drawing          -- the track whose sources are being drawn (draw_child)
 local function link_handle(ctx, dl, src, k, hx, hy, r, label)
   local id = ("link%d##%s"):format(k, src.guid)
   if k == 1 then MR.handles[src.guid] = { hx, hy } end
@@ -387,7 +446,7 @@ local function link_handle(ctx, dl, src, k, hx, hy, r, label)
   local hov, act = ImGui.IsItemHovered(ctx), ImGui.IsItemActive(ctx)
   if hov then hover_next = src.guid; ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
   if act and ImGui.IsMouseDragging(ctx, ImGui.MouseButton_Left, 2) then
-    MR.drag = { mod = src, k = k, x = hx, y = hy }
+    MR.drag = { mod = src, k = k, x = hx, y = hy, track = drawing }
   end
   W.tip(ctx, id, "Drag onto a control to link " .. (label or "it"), hov and not MR.drag, false)
   local hot = hov or act or (MR.ctl_hover_prev and MR.ctl_hover_prev.guid == src.guid
@@ -2556,6 +2615,7 @@ local function add_button(ctx, id, add, gx, gy, w, left, y, tip)
 end
 
 local function draw_child(ctx, which, track, avail_h, inside)
+  drawing = track
   local w = MR.width_for(which, track, avail_h)
   local req = {}
   local sp_x, sp_y = ImGui.GetCursorPos(ctx)
@@ -2652,10 +2712,16 @@ function MR.overlay(ctx, track, panel_at)
     ImGui.DrawList_AddBezierCubic(dl, x1, y1, mx, y1, mx, y2, x2, y2, U.with_alpha(col, a), 1.6, 0)
   end
   if MR.drag then
+    if MR.drag.remote then return end
     local mx, my = ImGui.GetMousePos(ctx)
     line(MR.drag.x, MR.drag.y, mx, my, MR.drag.mod.col, 0xc0)
     ImGui.DrawList_AddCircle(dl, mx, my, 6, MR.drag.mod.col, 16, 2)
-    if not ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left) then MR.drag = nil end
+    -- (let go: kept to the next frame, so pop-out windows drawn after this
+    -- one see the drop too)
+    if not ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left) then
+      if not MR.drag.done then publish_drop(MR.drag) end
+      MR.drag.done = true
+    end
     return
   end
   -- a linked control under the pointer: its line back to its source (its

@@ -15514,5 +15514,184 @@ if pcall(require, "TS_CV_PluginWindow") then
   ED_.PRO = was_pro
 end
 
+-- The Linked strip under a plugin's own window (Pro, TS_CV_PluginLinks):
+-- linking by touch, its height, folding and +N
+if pcall(require, "TS_CV_PluginLinks") then
+  local PLm = require("TS_CV_PluginLinks")
+  local MDm = require("TS_CV_Mod")
+  local MRm = require("TS_CV_ModRack")
+  local ids, click, last, mouse, released, frame = {}, nil, nil, { 0, 0 }, false, 0
+  local fake = setmetatable({
+    GetFrameCount = function() return frame end,
+    CalcTextSize = function(_, t) return #t * 6, 13 end,
+    GetTextLineHeight = function() return 13 end,
+    GetFrameHeight = function() return 20 end,
+    InvisibleButton = function(_, id) last = id; ids[#ids + 1] = id; return false end,
+    IsItemClicked = function() return click ~= nil and last ~= nil and last:find(click, 1, true) ~= nil end,
+    GetMousePos = function() return mouse[1], mouse[2] end,
+    IsMouseReleased = function() return released end,
+    GetKeyMods = function() return 0 end,
+    Mod_Alt = 4, MouseButton_Left = 0, Key_Escape = 27,
+  }, { __index = function() return function() return false end end })
+  PLm.attach(fake)
+  local track = { "pl-track" }
+  local fx = { guid = "{pl-1}", addr = 2, path_t = { 2 } }
+  local lfo = { guid = "o1", src = "mod", name = "LFO 1", col = 0x5fc3a6ff, out = { 30 }, slot = 0 }
+  local body = { guid = "m1", src = "macro", name = "Body", col = 0xb48cf0ff, out = { 0 }, slot = 0 }
+  local links = {}
+  local function link(src, p) links[fx.guid .. ":" .. p] = { mod = src, out = 1, tguid = fx.guid, tparam = p, slot = 2,
+      param = p, sparam = src.out[1], macro = src.src == "macro", scale = 0.5, offset = 0, baseline = 0.25 } end
+  local was = { scan = MDm.scan, span = MDm.span, live = MDm.live, link_of = MDm.link_of }
+  MDm.scan = function() return { links = links, list = { body, lfo }, slot = 0 } end
+  MDm.span = function() return 0.25, 0.75 end
+  MDm.live = function() return 0.5 end
+  MDm.link_of = function(_, g, p) return links[g .. ":" .. p] end
+  local rf = { gt = reaper.GetTouchedOrFocusedFX, gp = reaper.TrackFX_GetParamName, gn = reaper.TrackFX_GetParamNormalized,
+               gm = reaper.GetMasterTrack, gtr = reaper.GetTrack }
+  local touched = { 0, 2, 5 }
+  reaper.GetTouchedOrFocusedFX = function() return true, touched[1], -1, -1, touched[2], touched[3] end
+  reaper.GetTrack = function() return track end
+  reaper.TrackFX_GetParamName = function(_, _, p) return true, "Param" .. p end
+  reaper.TrackFX_GetParamNormalized = function() return 0.3 end
+  local function draw(w, req)
+    frame = frame + 1
+    ids = {}
+    local h = PLm.reserve(fx)
+    PLm.draw("ctx", "dl", 0, 200 - h, w, h, track, fx, req or {}, 0, 0, w, 200)
+    return h
+  end
+  check("plugin links: no strip without a link", draw(400) .. " " .. PLm.reserve(fx), "0 0")
+  -- a ◯ dropped on the panel: asks for a control
+  MRm.drag = { mod = lfo, k = 1, x = 0, y = 0 }
+  mouse, released = { 50, 50 }, true
+  draw(400)
+  MRm.drag, released = nil, false
+  local p = PLm._pending()
+  check("plugin links: a ◯ dropped on the plugin asks for a control (its room next frame)",
+    tostring(p and p.src.name) .. " " .. PLm.reserve(fx), "LFO 1 28")
+  local req = {}
+  draw(400, req)
+  check("plugin links: nothing linked until a control's touched", tostring(req.mod_drop), "nil")
+  touched = { 0, 2, 7 }
+  draw(400, req)
+  check("plugin links: the control touched in the plugin is linked (as a drop on it)",
+    req.mod_drop and (req.mod_drop.mod.name .. " " .. req.mod_drop.param .. " " .. req.mod_drop.label) or "none",
+    "LFO 1 7 Param7")
+  check("plugin links: done asking", tostring(PLm._pending()), "nil")
+  -- another plugin's control touched: not this one
+  MRm.drag, released = { mod = lfo, k = 1, x = 0, y = 0 }, true
+  draw(400); MRm.drag, released = nil, false
+  touched = { 0, 3, 1 }
+  req = {}; draw(400, req)
+  check("plugin links: another plugin's control doesn't count", tostring(req.mod_drop), "nil")
+  PLm._cancel()
+  -- a ◯ let go in another script's window, over this panel
+  fake.PointConvertNative = function(_, x, y) return x, y end
+  MRm.drag = { mod = lfo, k = 1, track = track, done = true, remote = { 60, 40 } }
+  draw(400)
+  local rp = PLm._pending()
+  MRm.drag = { mod = lfo, k = 1, track = { "other" }, done = true, remote = { 60, 40 } }
+  PLm._cancel(); draw(400)
+  check("plugin links: a ◯ let go in another window over the panel (its own track only)",
+    tostring(rp and rp.src.name) .. " " .. tostring(PLm._pending()), "LFO 1 nil")
+  MRm.drag, fake.PointConvertNative = nil, nil
+  -- the strip: an entry each, + at the end
+  link(lfo, 7); link(body, 1)
+  draw(400); draw(400)
+  local n_e, plus = 0, false
+  for _, id in ipairs(ids) do
+    if id:find("##ple", 1, true) then n_e = n_e + 1 end
+    if id:find("##pladd", 1, true) then plus = true end
+  end
+  check("plugin links: an entry per link, and +", n_e .. " " .. tostring(plus) .. " " .. PLm.reserve(fx), "2 true 28")
+  -- many on one source in a narrow strip: folded to a chip
+  for q = 10, 15 do link(body, q) end
+  draw(300); draw(300)
+  local chip, more
+  for _, id in ipairs(ids) do
+    if id:find("##plchip", 1, true) then chip = id end
+    if id:find("##plmore", 1, true) then more = id end
+  end
+  check("plugin links: a source with several folds to one chip", tostring(chip ~= nil), "true")
+  -- its chip clicked: just its links
+  click = "##plchip"; draw(300); click = nil; draw(300)
+  local back = false
+  for _, id in ipairs(ids) do if id:find("##plback", 1, true) then back = true end end
+  check("plugin links: a chip shows just its source's links, with a way back", tostring(back), "true")
+  click = "##plback"; draw(300); click = nil
+  -- very narrow: +N opens them all, in rows
+  draw(120); draw(120)
+  more = nil
+  for _, id in ipairs(ids) do if id:find("##plmore", 1, true) then more = id end end
+  check("plugin links: +N when they don't fit", tostring(more ~= nil), "true")
+  click = "##plmore"; draw(120); click = nil; draw(120); draw(120)
+  check("plugin links: +N opens every one, in rows (taller)", tostring(PLm.reserve(fx) > 28), "true")
+  -- touching a linked control lights it (and opens what hides it)
+  touched = { 0, 2, 14 }; draw(120)
+  -- an entry clicked: its settings, the range bar (dragged) among them
+  local STm = require("TS_CV_Style")
+  if STm.attach then STm.attach(fake) end
+  local wasU = { fmt = require("TS_CV_Util").format_norm }
+  require("TS_CV_Util").format_norm = function() return true, "x" end
+  local wasMD = { se = MDm.swing_ends, sse = MDm.set_swing_end }
+  local got_end
+  MDm.swing_ends = function() return { 0.25, 0.75 }, 1 end
+  MDm.set_swing_end = function(_, _, e, v) got_end = e .. ":" .. v end
+  fake.IsItemActivated = function() return last ~= nil and last:find("##plr", 1, true) ~= nil end
+  fake.IsItemActive = fake.IsItemActivated
+  click = "##ple" .. fx.guid .. ":7"; draw(600); click = nil
+  mouse = { 400, 0 }
+  local ok_draw = pcall(draw, 600)
+  check("plugin links: an entry's settings draw, its range bar dragging an end", tostring(ok_draw) .. " " .. tostring(got_end ~= nil), "true true")
+  fake.IsItemActivated, fake.IsItemActive = nil, nil
+  MDm.swing_ends, MDm.set_swing_end = wasMD.se, wasMD.sse
+  require("TS_CV_Util").format_norm = wasU.fmt
+  for k, v in pairs(was) do MDm[k] = v end
+  reaper.GetTouchedOrFocusedFX, reaper.TrackFX_GetParamName, reaper.TrackFX_GetParamNormalized = rf.gt, rf.gp, rf.gn
+  reaper.GetMasterTrack, reaper.GetTrack = rf.gm, rf.gtr
+end
+
+-- Stacks (TS_CV_Stacks): plugins' own windows under one another where
+-- they fit, controls in the room left, the rest a column each
+do
+  local SK = require("TS_CV_Stacks")
+  local function fl(k) return { kind = "fluid", min_h = 92, width_at = function(h)
+    local rows = math.max(1, math.floor((h - 40) / 52)); return math.ceil(k / rows) * 54 + 18 end } end
+  local function rg(w, h) return { kind = "rigid", w = w, h = h } end
+  local by, tw = SK.columns({ rg(420, 280), fl(6), rg(370, 60), rg(370, 120), rg(300, 100), fl(4),
+    { kind = "alone", width_at = function() return 30 end }, rg(500, 600) }, 400, 6, true)
+  local function at(i) return by[i].x .. "," .. by[i].y .. " " .. by[i].h end
+  check("stacks: a plugin window, then controls in the room under it", at(1) .. " | " .. at(2), "0,0 280 | 0,286 114")
+  check("stacks: the next window starts a column, one as wide goes under", at(3) .. " | " .. at(4), "426,0 60 | 426,66 120")
+  check("stacks: one much narrower doesn't (tidy), controls go under it", at(5) .. " | " .. at(6), "802,0 100 | 802,106 294")
+  check("stacks: a folded or container panel a column of its own", at(7), "1108,0 400")
+  check("stacks: one taller than the row takes its height", at(8) .. " " .. tw, "1144,0 400 1644")
+  local by2 = SK.columns({ rg(370, 60), rg(300, 100) }, 400, 6, false)
+  check("stacks: not tidy, anything that fits goes under", by2[2].x .. "," .. by2[2].y, "0,66")
+  local by3 = SK.columns({ fl(4), rg(300, 100) }, 400, 6, true)
+  check("stacks: nothing under controls", by3[2].x > 0, true)
+  -- made uniform: a column of windows alone scaled to the row's foot (at
+  -- most 1.5 times), every panel the column's width
+  local function rk(w, h, fixed) return { kind = "rigid", pw = w, ph = h, cw = 10, ch = 40, fixed = fixed } end
+  local function lt(b) return b.x .. "," .. b.y .. " " .. b.w .. "x" .. b.h .. " k" .. ("%g"):format(math.floor(b.k * 100 + 0.5) / 100) end
+  local u, uw = SK.layout({ rk(300, 200), rk(260, 200) }, 600, 6, 1.5)
+  check("stacks uniform: a pair scaled to fill the height, one width", lt(u[1]) .. " | " .. lt(u[2]), "0,0 396x297 k1.29 | 0,303 396x297 k1.29")
+  check("stacks uniform: the row's width", uw, 396)
+  local u2 = SK.layout({ rk(100, 100) }, 600, 6, 1.5)
+  check("stacks uniform: at most 1.5 times, its plate the rest", lt(u2[1]), "0,0 160x600 k1.5")
+  local u3 = SK.layout({ rk(200, 100, true), rk(200, 200) }, 600, 6, 1.5)
+  check("stacks uniform: a cropped one keeps its size, the room left shared", lt(u3[1]) .. " | " .. lt(u3[2]), "0,0 310x197 k1 | 0,203 310x397 k1.5")
+  local u6 = SK.layout({ rk(200, 100, true), rk(200, 150, true), rk(200, 120, true) }, 600, 6, 1.5)
+  check("stacks uniform: all cropped, the room left shared evenly", u6[1].h .. " " .. u6[2].h .. " " .. u6[3].h, "173 223 192")
+  local u4 = SK.layout({ rk(300, 200), fl(4) }, 600, 6, 1.5)
+  check("stacks uniform: controls under it, nothing scaled", lt(u4[1]) .. " | " .. u4[2].y .. " " .. u4[2].h .. " " .. u4[2].w, "0,0 310x240 k1 | 246 354 310")
+  local u5, u5w = SK.layout({ rk(300, 500), rk(300, 500) }, 600, 6, 1.5)
+  check("stacks uniform: two columns when they don't fit, each filled", u5[2].x .. " " .. u5w, "352 698")
+  -- (the rack: on its side, across a shelf a stack's height)
+  local r = SK.layout({ rk(400, 100), rk(400, 110), rk(400, 100), { kind = "alone", width_at = function() return 300 end } }, 460, 6, 1.5)
+  check("stacks shelves: three narrow side by side, filling the width", r[1].x .. r[2].x .. r[3].x .. " " .. r[3].y + r[3].h .. " " .. r[4].x,
+        "000 460 " .. (r[1].w + 6))
+end
+
 print(fails == 0 and "\nALL PASS" or ("\n" .. fails .. " FAILURES"))
 os.exit(fails == 0 and 0 or 1)

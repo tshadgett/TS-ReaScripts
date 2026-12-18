@@ -1632,6 +1632,51 @@ picker uses an optgroup per group.
   FX only). The own-window action does nothing then.
 - No toolbar toggle state for either.
 
+## Stacks, Linked, bar actions (4.14.0)
+
+- **TS_CV_Stacks** places panels in columns: kinds rigid (a plugin's own
+  window: w, h never squashed), fluid (controls: as tall as given, width
+  from P.width at that height; takes the room left at a column's foot when
+  at least one cell row fits, then closes it), alone (a column of its own).
+  ST.layout(items, H, gap, kmax) assigns columns with the placer at natural
+  sizes, then scales an all-rigid column k = min(kmax, (H - gaps - chrome)
+  / sum of plugin heights) (fixed ones k = 1), shares what's left evenly
+  among its panels, and gives every panel the column's width. by[i] = { x,
+  y, w, h, k }. The rack calls it transposed (across a shelf is a stack's
+  height: pw↔ph, cw↔ch; by.x is the shelf's offset down, by.y across).
+- The rows build items in a pre-pass and draw each at by[i] with
+  P.FILL_W = the column's width and PW.SK[guid] = k; a panel drawn wider
+  than reckoned shifts the columns after it. In the rack a shelf panel is
+  drawn with P.RACK = false (row-style), the rest as before. Settings:
+  ExtState stacks / rack_stacks / tcp_stacks; a change calls PW.restack().
+- **PW in stacks:** stack_base[guid] (ImGui units) = the kept size else
+  the native size, fixed once you resize it (its edge or the plugin's own
+  corner: the still-size check), cw / ch while cropped (wherever drawn,
+  rack-mode panels too); kept while a frame is closed so the arrangement
+  holds. The ask is base × k (csig "s WxH"). PW.prime opens a plugin whose
+  panel is out of sight (BeginChild returns false when clipped), hidden,
+  for its size. In stacks the body spans the plate and the plugin is
+  centred both ways.
+- **Linked (TS_CV_PluginLinks, Pro):** PL.reserve(fx) is the strip's
+  height, in P's widths and heights; PL.draw under PW.draw. Touch to link
+  reads GetTouchedOrFocusedFX after a source is dropped or picked.
+- **Drops across windows:** MR.drag carries the track whose sources were
+  drawn (MR.drag_for(track)); a let-go drag lasts one more frame (done) so
+  pop-outs, drawn after the main row, see it. On let-go MR.overlay
+  publishes ExtState mod_drop; another script's MR.begin_frame takes it
+  as a remote drag for one frame (MR.drop_at / MR.let_go). The TCP
+  window's OV.draw calls MR.begin_frame and MR.overlay.
+- **Finding our window:** ReaImGui titles a docked window's HWND with its
+  context's name, so a docked pop-out is titled "ChannelView". PW's
+  window_at: the viewport's corner + 3 → ImGui.PointConvertNative →
+  TS_FXFrame_FindWindowAt if present, else JS_Window_FromPoint walked up to
+  the reaper_imgui_context window ("#" titles are tooltips and popups),
+  else the title. Looked up again every 15 frames by a drawing panel, and
+  just before a plugin opens.
+- **Bar actions** (TS_CV_Toolbar TB.exec) run through reaper.defer, after
+  the frame: one that removed the shown track ran mid-frame and the row
+  read a dead track. The row also checks the track before its widths.
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

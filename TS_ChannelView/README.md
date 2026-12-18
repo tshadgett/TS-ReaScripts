@@ -207,6 +207,30 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
   Plug-ins) is turned off, and kept off: each plugin shown in a panel
   keeps one of REAPER's floating windows, hidden.
 
+**Linked: macros and modulators on its window**
+
+ChannelView can't draw over a plugin's own window, so its links sit in a
+strip under it, **Linked** (only while the panel shows the plugin's
+window or its crop).
+
+- **Link by touch:** drop a macro's or modulator's ◯ on the panel, or
+  **+** in the strip and pick one. The panel's edge takes the source's
+  colour and the strip asks you to move a control: the next control you
+  move in the plugin is linked. Click the strip or press Esc to cancel.
+- This works in popped-out panels too, and from the Macros and
+  Modulators of the rack or the TCP window onto a plugin in another of
+  them.
+- **Each link** is an entry: the source's dot, the parameter, a bar of
+  where it is now, the source's name. Hover one for a line back to its
+  source; hover a source's ◯ to light its entries; move a linked control
+  and its entry lights. Alt-click an entry to unlink it.
+- **Click an entry** for its settings: the **Range** bar (a modulator: at
+  rest and at full; a macro: at 0% and at 100%; drag an end, or between
+  them to move both), then *Invert* and *Bipolar* (a modulator) or *Swap*
+  and *Whole range* (a macro), *Unlink*, and × to go back.
+- **Many links:** a source with several folds into a chip (click it for
+  its links), and **+N** shows them all.
+
 **Cropped: a part of its window**
 
 A panel can show just a part of the plugin's window: one module of a
@@ -246,8 +270,8 @@ several plugins make a strip of your own.
   ChannelView's window is being moved, and can flicker as it opens. Other
   plugins are part of ChannelView's window, as on Windows. The horizontal
   wheel over a plugin stays with the plugin.
-- No ChannelView macros or modulation drawn over a plugin's window, and
-  ChannelView's tooltips go under it. A menu over a plugin hides it while
+- ChannelView draws nothing over a plugin's window (its macros and
+  modulators link through *Linked*, above), and its tooltips go under it. A menu over a plugin hides it while
   the menu is open.
 - Typing into some plugins (Softube's, for one) works only in REAPER's own
   windows: use the panel's Float button for that.
@@ -1523,6 +1547,43 @@ scrolls sideways instead. Make the dock taller and panels get narrower;
 make it shorter and they spread out. A grid layout keeps its own
 arrangement instead (below).
 
+## Stacks (Pro)
+
+Plugins showing their own window come in every shape: a 500-series unit
+is tall and thin, a rack unit short and wide. **Stacks** puts them under
+one another, so a tall row isn't half empty. Options ▸ Panels ▸
+**Arrangement**: *One row* or *Stacks* (the rack: *One per row* or
+*Stacks*), for ChannelView, the rack and the TCP window's open row each.
+
+- **In ChannelView and the TCP window:** a plugin's window goes under the
+  one before it where it fits the row's height; otherwise it starts a new
+  stack. Read down each stack, then across. A panel of ChannelView's
+  controls takes the room left under a plugin when a row of controls
+  fits there, otherwise a stack of its own; nothing goes under it.
+- **Even:** a stack of plugins' windows is scaled to reach the foot of
+  the row (at most 150%), and every panel in a stack is its width, the
+  plugin in the middle of its plate. A plugin that keeps its size (one
+  that doesn't resize, a cropped one, one you've sized) stays as it is,
+  and the room left is shared among the stack's panels.
+- **In the rack,** the same on its side: plugins' windows go side by side
+  where they fit the column's width, read across, then down. Each row of
+  them is scaled to the column's width (at most 150%), its panels one
+  height. ChannelView's controls, a plugin wider than the column, and
+  anything in a container or a parallel bracket take a row of their own,
+  as in *One per row*.
+- **Its size:** a plugin starts at the size you left it at (or its own).
+  Resize it in a stack, by its edge or the plugin's own corner, and it
+  keeps that size, the stack arranged again round it. Double-click the
+  edge and it scales with its stack again.
+- **On their own,** the row's height: folded panels, containers,
+  canvases and locked grid layouts.
+- **Dragging a panel** over one with another above or below it (in the
+  rack, beside it), the marker shows where it lands in that stack;
+  elsewhere it goes between stacks.
+- No shared In / Out meters between panels, and no centring, in Stacks.
+- Plugins out of sight are opened, hidden, to arrange the row, so it's in
+  place before you scroll to them.
+
 ## Grid layouts (Pro)
 
 A layout can be a grid: every control has a place of its own on it, in
@@ -2323,7 +2384,9 @@ right-click ▸ *Group looks…*.
   meters: *Normal*, *Narrow* (no readouts under them and no figures on
   them; hover for the readings) or *Thin* (narrower still), the TCP
   window's its own. On the ChannelView and
-  Rack tabs: **Panel alignment**, left or centred.
+  Rack tabs: **Panel alignment**, left or centred. **Arrangement**
+  (ChannelView, the Rack and the TCP window each): *One row* or *Stacks*
+  (see *Stacks*).
 - **Track buttons:** the track's colour on its name button (Pro: *Bar
   below*, *Bar above* or *Filled*) and the track icons.
 - **Faders & strips:** each group's fader style and colour, strip width
