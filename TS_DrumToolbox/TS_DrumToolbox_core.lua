@@ -55,7 +55,7 @@ end
 local r = reaper
 local DT = {}
 
-DT.VERSION   = "1.0.10"
+DT.VERSION   = "1.0.11"
 DT.ED = require("TS_DT_Edition")   -- Standard, or with Pro (DT.ED.PRO)
 DT.NS        = "TS_DrumToolbox"
 DT.PREFIX    = "DT"
@@ -89,6 +89,9 @@ DT.ONSET_SWING = 0.33  -- then down that swing while over this much of where it 
 DT.ONSET_SHARP = 0.05  -- a start rises at least this much of the peak in its first 0.1 ms
 DT.ONSET_CROSS_MS = 0.1 -- then back to its zero crossing, if that's within this
 DT.BLOCK     = 65536    -- samples per channel read at a time in pass 1
+DT.STALL = 0.25         -- pass 1: a hit has stopped rising after this many periods of its low cut
+DT.STALL_MIN = 0.002    -- ...and at least this long (s)
+DT.SPLIT_DB = 6         -- ...and a rise this far over that is a new hit, even inside the retrigger time
 DT.SCAN_SR   = 48000    -- pass 1 reads at most this rate (REAPER resamples); finding
                         -- candidates doesn't need more, measuring uses the full rate
 
@@ -903,6 +906,11 @@ local function new_scanner(acc, sr, nch, t0, t1, p)
     dl = math.max(1, math.floor(clamp(0.33 / lo, 0.005, 0.012) * sr)), ring = {}, rp = 0,
     peak_win = math.max(1, math.floor(0.012 * sr)),       -- peak read 12 ms after onset
     env = 0, last = -retrig,
+    -- a louder hit soon after a quiet one (inside the retrigger time) is
+    -- its own hit once the quiet one has stopped rising (`stall` samples
+    -- with no new peak): then a rise to SPLIT_DB over where it stopped
+    stall = math.max(1, math.floor(math.max((DT.STALL or 0.5) / lo, DT.STALL_MIN or 0.002) * sr)), split = undb(DT.SPLIT_DB or 6),
+    top = 0, top_s = 0, ref = nil, mark = 0, grow = undb(1),
     total = math.max(1, math.floor((t1 - t0) * sr)), idx = 0,
     out = {}, cur = nil, buf = nil,
   }
@@ -917,6 +925,8 @@ local function scan_block(sc)
   local filt, rel, thr_lin, retrig, pw = sc.filt, sc.rel, sc.thr_lin, sc.retrig, sc.peak_win
   local env, last, cur, out = sc.env, sc.last, sc.cur, sc.out
   local hold, rise, hold_to = sc.hold, sc.rise, sc.hold_to
+  local stall, split, top, top_s, ref = sc.stall, sc.split, sc.top, sc.top_s, sc.ref
+  local mark, grow = sc.mark, sc.grow
   local ring, rp, dl = sc.ring, sc.rp, sc.dl
   local base = sc.idx
   for i = 1, n do
@@ -928,13 +938,25 @@ local function scan_block(sc)
     rp = rp + 1; if rp > dl then rp = 1 end
     local before = ring[rp] or 0
     ring[rp] = env
+    -- since the last hit: its top so far, and where it stopped rising
+    -- (creeping up by less than 1 dB is not rising)
+    if env > top then
+      top = env
+      if env > mark * grow then mark, top_s = env, s end
+    end
+    if not ref and s - top_s >= stall then ref = top end
     if cur then
       if env > cur.pk then cur.pk = env end
       if s - cur.s >= pw then cur.fdb = db(cur.pk); out[#out + 1] = cur; cur = nil end
     end
     -- a hit: over the threshold, risen fast, and past the retrigger time
-    if env >= thr_lin and env >= before * rise and s - last >= retrig then
+    if env >= thr_lin and env >= before * rise
+       and (s - last >= retrig or (ref and env >= ref * split)) then
+      -- split from a quiet hit: that one ends where it stopped rising
+      local is_split = s - last < retrig
+      if cur and is_split and cur.pk > ref then cur.pk = ref end
       last = s
+      top, top_s, ref, mark = env, s, nil, env
       if cur then cur.fdb = db(cur.pk); out[#out + 1] = cur end
       -- where the rise began: the lowest envelope in the look-back
       local kmin, vmin = 0, env
@@ -943,10 +965,11 @@ local function scan_block(sc)
         local v = ring[ix]
         if v and v < vmin then vmin, kmin = v, k end
       end
-      cur = { s = s, t = sc.t0 + s / sc.sr, pk = env, rise_t = sc.t0 + (s - kmin) / sc.sr }
+      cur = { s = s, t = sc.t0 + s / sc.sr, pk = env, rise_t = sc.t0 + (s - kmin) / sc.sr, split = is_split or nil }
     end
   end
   sc.env, sc.last, sc.cur, sc.hold_to, sc.rp = env, last, cur, hold_to, rp
+  sc.top, sc.top_s, sc.ref, sc.mark = top, top_s, ref, mark
   sc.idx = sc.idx + n
   if sc.idx >= sc.total then
     if sc.cur then sc.cur.fdb = db(sc.cur.pk); out[#out + 1] = sc.cur; sc.cur = nil end
@@ -1212,6 +1235,7 @@ local function measure(acc, sr, nch, cand_t, fdb, nxt, p, buf, prv, rise_t)
     dec = dec_s * 1000,
     c = round(c, 2),
     fdb = fdb,
+    bd = fdb - raw_pk,     -- how much of it is in the detection band (dB)
   }, buf
 end
 
@@ -1287,15 +1311,178 @@ end
 --       mode ("replace" | "add"), selected (only selected items).
 -- Changes the project only as each take finishes; wrap the stepping in
 -- an undo block if it runs to the end in one go, or call DT.detect.
-function DT.detect_job(track, opts)
+-- Confidence against the drum itself. measure() scores a hit against the
+-- profile's fixed levels, which on a quiet recording or a mic whose sound
+-- sits outside the profile's band (snare bottom, hi-hat) flags nearly
+-- every real hit. Once a drum's hits are all found, each is scored again
+-- against this drum's own: its level in the detection band against their
+-- median, and how much of it is in the band against theirs. Only hits much
+-- quieter than usual, or out of band (bleed, ring) score low; mostly out of
+-- band halves the score. Below the
+-- profile's bleed floor still scores nothing for level.
+
+-- ---------------------------------------------------------------------
+-- sensitivity: each track's own threshold over its profile's. Detect
+-- keeps every candidate down to SENS_BELOW under it (per take, with the
+-- hit map), so moving the threshold only picks again and measures the
+-- hits that are new or have new neighbours - no scan.
+-- ---------------------------------------------------------------------
+DT.SENS_BELOW = 24
+DT.SENS_LO, DT.SENS_HI = -66, -6
+DT.KEY_SENS  = "P_EXT:TS_DT_sens"       -- (track) the threshold set by hand, dB
+DT.KEY_CANDS = "P_EXT:TS_DT_cands"      -- (take) every candidate the scan found
+
+function DT.track_sens(track)
+  local ok, v = r.GetSetMediaTrackInfo_String(track, DT.KEY_SENS, "", false)
+  return ok and tonumber(v) or nil
+end
+function DT.set_track_sens(track, db)
+  r.GetSetMediaTrackInfo_String(track, DT.KEY_SENS, db and string.format("%.1f", db) or "", true)
+end
+-- the threshold Detect uses on a track
+function DT.track_thresh(track, p)
+  return DT.track_sens(track) or p.thresh_db or -30
+end
+
+-- what the scan depends on (not the threshold)
+local function scan_sig(p)
+  return string.format("%s|%s|%s|%s|%s|%s", tostring(p.hp_hz), tostring(p.lp_hz), tostring(p.rise_db),
+    tostring(p.retrigger_ms), tostring(DT.STALL), tostring(DT.SPLIT_DB))
+end
+
+-- what measuring depends on
+local function meas_sig(p)
+  local q = {}
+  for k, v in pairs(p) do if k ~= "thresh_db" then q[k] = v end end
+  return DT.serialize(q) .. "|" .. tostring(DT.VERSION)
+end
+
+-- From candidates (in time order), those a threshold keeps: over it, and
+-- of a hit and the louder one split from it inside the retrigger time, the
+-- louder. Gives their indices.
+local function sens_pick(cands, thr, retrig_s)
+  local out = {}
+  for i, c in ipairs(cands) do
+    if c.fdb >= thr then
+      local pv = out[#out] and cands[out[#out]]
+      if pv and c.split and c.t - pv.t < retrig_s then
+        if c.fdb > pv.fdb then out[#out] = i end
+      else out[#out + 1] = i end
+    end
+  end
+  return out
+end
+DT._sens_pick = sens_pick
+
+-- kept per take: { sig, floor, list = { {sp, fdb, rise} } } (source
+-- positions, so it follows the item); in memory too, with what each
+-- candidate measured to (by its neighbours)
+DT._cc = DT._cc or setmetatable({}, { __mode = "k" })
+local function cands_store(tk, cands, floor, sig)
+  local parts = { string.format("2|%.2f|%s", floor, sig) }
+  local list = {}
+  for _, c in ipairs(cands) do
+    local sp = item_to_src(tk, c.t)
+    local rise = c.rise_t and (c.t - c.rise_t) or 0
+    parts[#parts + 1] = string.format("%.5f,%.1f,%.5f,%d", sp, c.fdb, rise, c.split and 1 or 0)
+    list[#list + 1] = { sp = sp, fdb = c.fdb, rise = rise, split = c.split }
+  end
+  r.GetSetMediaItemTakeInfo_String(tk.take, DT.KEY_CANDS, table.concat(parts, ";"), true)
+  DT._cc[tk.take] = { sig = sig, floor = floor, list = list, m = {} }
+  return DT._cc[tk.take]
+end
+local function cands_load(tk, sig)
+  local cc = DT._cc[tk.take]
+  if cc and cc.sig == sig then return cc end
+  local ok, sv = r.GetSetMediaItemTakeInfo_String(tk.take, DT.KEY_CANDS, "", false)
+  if not ok or sv == "" then return nil end
+  local head, rest = sv:match("^([^;]*);?(.*)$")
+  local v, floor, sg = head:match("^(%d+)|([^|]+)|(.*)$")
+  if v ~= "2" or sg ~= sig then return nil end
+  local list = {}
+  for a, b, c, d in rest:gmatch("([^,;]+),([^,;]+),([^,;]+),([^,;]+)") do
+    list[#list + 1] = { sp = tonumber(a), fdb = tonumber(b), rise = tonumber(c), split = d == "1" or nil }
+  end
+  cc = { sig = sig, floor = tonumber(floor), list = list, m = {} }
+  DT._cc[tk.take] = cc
+  return cc
+end
+-- the stored candidates in item time, for this take as it is now
+local function cands_now(tk, cc)
+  local out = {}
+  for i, c in ipairs(cc.list) do
+    local t = src_to_item(tk, c.sp)
+    out[i] = { t = t, fdb = c.fdb, rise_t = t - c.rise, split = c.split }
+  end
+  return out
+end
+
+DT.REL_MIN_HITS = 8
+DT.REL_LEVEL = { 6, 20 }   -- within 6 dB of the usual: full; 20 dB under: none
+DT.REL_BAND = { 3, 12 }    -- in-band share within 3 dB of the usual: full; 12 under: none
+function DT.rel_conf(hits, p)
+  -- the reference: the hits over the profile's own threshold (the track's
+  -- may be set lower, letting in a lot of quiet bleed), else all of them
+  local function gather(floor)
+    local lv, bd = {}, {}
+    for _, h in ipairs(hits) do
+      if h.fdb and h.bd and (not floor or h.fdb >= floor) then lv[#lv + 1] = h.fdb; bd[#bd + 1] = h.bd end
+    end
+    return lv, bd
+  end
+  local lv, bd = gather(p.thresh_db)
+  if #lv < DT.REL_MIN_HITS then lv, bd = gather(nil) end
+  if #lv < DT.REL_MIN_HITS then return false end
+  table.sort(lv); table.sort(bd)
+  local ml, mb = lv[math.floor((#lv + 1) / 2)], bd[math.floor((#bd + 1) / 2)]
+  for _, h in ipairs(hits) do
+    if h.fdb and h.bd then
+      local ls = clamp((h.fdb - (ml - DT.REL_LEVEL[2])) / (DT.REL_LEVEL[2] - DT.REL_LEVEL[1]), 0, 1)
+      if h.fdb <= (p.bleed_floor_db or -42) then ls = 0 end
+      local bs = clamp((h.bd - (mb - DT.REL_BAND[2])) / (DT.REL_BAND[2] - DT.REL_BAND[1]), 0, 1)
+      -- mostly out of band is mostly bleed: that pulls the whole score down
+      h.c = round((0.6 * ls + 0.4 * bs) * (0.5 + 0.5 * bs), 2)
+    end
+  end
+  return true, ml, mb
+end
+
+-- confidence against the drum's own hits (j.rel, every hit found; j.rtk,
+-- { tk, hits } per take), written back over the unlocked hits; the
+-- report's counts made again
+local function rel_write(j)
+  if not (j.rel and DT.rel_conf(j.rel, j.p)) then return end
+  for _, t in ipairs(j.rtk) do
+    local entries, changed = take_hits(t.tk.take), false
+    local k = 1
+    for _, e in ipairs(entries) do      -- both in source order
+      while t.hits[k] and t.hits[k].sp < e.srcpos - 0.0005 do k = k + 1 end
+      local h = t.hits[k]
+      if h and math.abs(h.sp - e.srcpos) <= 0.0005 and not e.hit.locked and e.hit.c ~= h.c then
+        e.hit.c = h.c; changed = true
+      end
+    end
+    if changed then rewrite_take(t.tk.take, entries) end
+  end
+  local rep = j.report
+  rep.review, rep.low = 0, 0
+  for _, h in ipairs(j.rel) do
+    if h.c < DT.C_HI then rep.review = rep.review + 1 end
+    if h.c < DT.C_MID then rep.low = rep.low + 1 end
+  end
+end
+
+local function detect_raw(track, opts)
   opts = opts or {}
   local p = opts.profile
   if type(p) ~= "table" then p = DT.load_profile("detect", p or DT.track_profile(track)) end
+  local thr = opts.thresh or DT.track_thresh(track, p)
   local job = {
-    track = track, opts = opts, p = p,
+    track = track, opts = opts, p = p, thr = thr, sig = scan_sig(p),
+    floor = math.max(DT.SENS_LO - 6, thr - DT.SENS_BELOW),
     takes = DT.track_takes(track, opts), ti = 0, phase = "next",
     progress = 0, label = "",
-    report = { takes = 0, hits = 0, added = 0, kept = 0, removed = 0, low = 0, review = 0, per_take = {}, profile = p.name,
+    report = { takes = 0, hits = 0, added = 0, kept = 0, removed = 0, low = 0, review = 0, per_take = {}, profile = p.name, thresh = thr,
                diag = { cands = 0, no_measure = 0, out_of_range = 0 } },
   }
   job.report.takes = #job.takes
@@ -1304,6 +1491,16 @@ function DT.detect_job(track, opts)
     local tk, rep = j.takes[j.ti], j.report
     if j.acc then r.DestroyAudioAccessor(j.acc); j.acc = nil end
     local res = DT.write_hits(tk, j.found, j.p, j.opts.mode)
+    -- kept for scoring against the whole drum once every take is done
+    j.rel, j.rtk = j.rel or {}, j.rtk or {}
+    j.rtk[#j.rtk + 1] = tk
+    local mine = {}
+    for _, h in ipairs(j.found) do
+      j.rel[#j.rel + 1] = h
+      h.sp = item_to_src(tk, h.t)
+      mine[#mine + 1] = h
+    end
+    j.rtk[#j.rtk] = { tk = tk, hits = mine }
     if j.opts.mode ~= "add" then r.GetSetMediaItemTakeInfo_String(tk.take, DT.KEY_BLEED, "", true) end
     r.GetSetMediaItemTakeInfo_String(tk.take, DT.KEY_TAKE, ser({ profile = j.p.name, settings = j.p, version = DT.VERSION }), true)
     for _, h in ipairs(j.found) do
@@ -1323,6 +1520,7 @@ function DT.detect_job(track, opts)
         j.ti = j.ti + 1
         local tk = j.takes[j.ti]
         if not tk then
+          rel_write(j)
           if #DT.track_hits(j.track) > 0 then mark_source(j.track, true) end
           r.UpdateArrange()
           j.progress, j.phase, j.label = 1, "done", "done"
@@ -1332,14 +1530,23 @@ function DT.detect_job(track, opts)
         j.sr, j.nch = take_format(tk.take)
         local t0 = math.max(0, r.GetAudioAccessorStartTime(j.acc))
         local t1 = math.min(tk.len, r.GetAudioAccessorEndTime(j.acc))
-        j.sc = new_scanner(j.acc, math.min(j.sr, DT.SCAN_SR), j.nch, t0, t1, j.p)
+        local q = {}
+        for k, v in pairs(j.p) do q[k] = v end
+        q.thresh_db = j.floor
+        j.sc = new_scanner(j.acc, math.min(j.sr, DT.SCAN_SR), j.nch, t0, t1, q)
         j.found, j.ci, j.mbuf = {}, 0, nil
         j.phase = "scan"
         j.report.diag.span = string.format("%.3f-%.3f @%d/%dch", t0, t1, j.sr, j.nch)
       elseif j.phase == "scan" then
         if scan_block(j.sc) then
-          j.cands = j.sc.out
-          j.report.diag.cands = j.report.diag.cands + #j.cands
+          local tk = j.takes[j.ti]
+          j.cc = cands_store(tk, j.sc.out, j.floor, j.sig)
+          j.cc.msig = meas_sig(j.p)
+          j.all = j.sc.out
+          j.pick = sens_pick(j.all, j.thr, (j.p.retrigger_ms or 30) / 1000)
+          j.cands = {}
+          for k, i in ipairs(j.pick) do j.cands[k] = j.all[i] end
+          j.report.diag.cands = j.report.diag.cands + #j.all
           j.phase = "measure"
         end
         j.progress = ((j.ti - 1) + 0.8 * j.sc.idx / j.sc.total) / nt
@@ -1353,6 +1560,9 @@ function DT.detect_job(track, opts)
           local prv = j.cands[j.ci - 1] and j.cands[j.ci - 1].t or nil
           local h
           h, j.mbuf = measure(j.acc, j.sr, j.nch, cd.t, cd.fdb, nxt, j.p, j.mbuf, prv, cd.rise_t)
+          local i = j.pick[j.ci]
+          if h then h.sp = item_to_src(tk, h.t) end
+          j.cc.m[i] = { prv = j.pick[j.ci - 1] or 0, nxt = j.pick[j.ci + 1] or 0, h = h or false }
           if not h then d.no_measure = d.no_measure + 1
           elseif h.t < 0 or h.t > tk.len then d.out_of_range = d.out_of_range + 1
           else j.found[#j.found + 1] = h end
@@ -1391,12 +1601,287 @@ function DT.detect_job(track, opts)
   return job
 end
 
+-- Moves a track's threshold to `thr` (opts.profile as for detect_job):
+-- picks again from each take's stored candidates and measures only the
+-- hits that are new or have new neighbours; hits locked or placed by hand
+-- stay. A job like detect_job's (step, cancel, progress, report). Where a
+-- take has no stored candidates that go down to thr (or from other
+-- settings) it's detect_job instead, at thr.
+function DT.sens_job(track, thr, opts)
+  opts = opts or {}
+  local p = opts.profile
+  if type(p) ~= "table" then p = DT.load_profile("detect", p or DT.track_profile(track)) end
+  local sig, msig = scan_sig(p), meas_sig(p)
+  local takes = DT.track_takes(track, opts)
+  for _, tk in ipairs(takes) do
+    local cc = cands_load(tk, sig)
+    if not cc or cc.floor > thr + 0.01 then
+      local jb = DT.detect_job(track, { profile = p, mode = "replace", thresh = thr, selected = opts.selected })
+      jb.rescan = true
+      return jb
+    end
+  end
+  local retrig = (p.retrigger_ms or 30) / 1000
+  local job = {
+    track = track, p = p, thr = thr, takes = takes, ti = 0, phase = "next", progress = 0, label = "",
+    rel = {}, rtk = {},
+    report = { takes = #takes, hits = 0, added = 0, kept = 0, removed = 0, low = 0, review = 0, per_take = {},
+               profile = p.name, thresh = thr, measured = 0 },
+  }
+  local function run(j, budget)
+    local stop = r.time_precise() + (budget or 0.02)
+    local nt = math.max(1, #j.takes)
+    repeat
+      if j.phase == "next" then
+        j.ti = j.ti + 1
+        local tk = j.takes[j.ti]
+        if not tk then
+          rel_write(j)
+          if #DT.track_hits(j.track) > 0 then mark_source(j.track, true) end
+          r.UpdateArrange()
+          j.progress, j.phase, j.label = 1, "done", "done"
+          return true
+        end
+        local cc = cands_load(tk, sig)
+        if cc.msig ~= msig then cc.m, cc.msig = {}, msig end
+        j.cc, j.all = cc, cands_now(tk, cc)
+        j.pick = sens_pick(j.all, j.thr, retrig)
+        j.todo, j.found, j.ci = {}, {}, 0
+        for k, i in ipairs(j.pick) do
+          local m = cc.m[i]
+          if not (m and m.prv == (j.pick[k - 1] or 0) and m.nxt == (j.pick[k + 1] or 0)) then j.todo[#j.todo + 1] = k end
+        end
+        if #j.todo > 0 then
+          j.acc = r.CreateTakeAudioAccessor(tk.take)
+          j.sr, j.nch = take_format(tk.take)
+        end
+        j.phase = "measure"
+      elseif j.phase == "measure" then
+        local tk = j.takes[j.ti]
+        for _ = 1, 16 do
+          j.ci = j.ci + 1
+          local k = j.todo[j.ci]
+          if not k then break end
+          local i = j.pick[k]
+          local cd, pv, nx = j.all[i], j.pick[k - 1], j.pick[k + 1]
+          local h
+          h, j.mbuf = measure(j.acc, j.sr, j.nch, cd.t, cd.fdb, nx and j.all[nx].t or nil, j.p, j.mbuf,
+                              pv and j.all[pv].t or nil, cd.rise_t)
+          if h then h.sp = item_to_src(tk, h.t) end
+          j.cc.m[i] = { prv = pv or 0, nxt = nx or 0, h = h or false }
+          j.report.measured = j.report.measured + 1
+        end
+        if j.ci >= #j.todo then
+          if j.acc then r.DestroyAudioAccessor(j.acc); j.acc = nil end
+          for _, i in ipairs(j.pick) do
+            local m = j.cc.m[i]
+            local h = m and m.h
+            if h then
+              h.t = src_to_item(tk, h.sp)
+              if h.t >= 0 and h.t <= tk.len then j.found[#j.found + 1] = h end
+            end
+          end
+          local res = DT.write_hits(tk, j.found, j.p, "replace")
+          r.GetSetMediaItemTakeInfo_String(tk.take, DT.KEY_BLEED, "", true)
+          local mine = {}
+          for _, h in ipairs(j.found) do j.rel[#j.rel + 1] = h; mine[#mine + 1] = h end
+          j.rtk[#j.rtk + 1] = { tk = tk, hits = mine }
+          local rep = j.report
+          for _, h in ipairs(j.found) do
+            if (h.c or 1) < DT.C_HI then rep.review = rep.review + 1 end
+            if (h.c or 1) < DT.C_MID then rep.low = rep.low + 1 end
+          end
+          rep.hits = rep.hits + #j.found
+          rep.added, rep.kept, rep.removed = rep.added + res.added, rep.kept + res.kept, rep.removed + res.removed
+          rep.per_take[j.ti] = { found = #j.found, added = res.added, kept = res.kept, removed = res.removed }
+          j.phase = "next"
+        end
+        j.progress = ((j.ti - 1) + math.min(1, j.ci / math.max(1, #j.todo))) / nt
+      else
+        return true
+      end
+    until r.time_precise() >= stop
+    return false
+  end
+  function job:step(budget)
+    if self.phase == "done" or self.error then return true end
+    local ok, done = pcall(run, self, budget)
+    if not ok then
+      self.error = tostring(done)
+      if self.acc then r.DestroyAudioAccessor(self.acc); self.acc = nil end
+      return true
+    end
+    return done
+  end
+  function job:cancel()
+    if self.acc then r.DestroyAudioAccessor(self.acc); self.acc = nil end
+    self.phase = "done"
+  end
+  return job
+end
+
+-- ---------------------------------------------------------------------
+-- automatic sensitivity: where this track's own hits and its bleed part
+-- ---------------------------------------------------------------------
+-- From candidate levels (dB): the threshold in the gap between the quiet
+-- group (bleed, ring) and the loud one (the hits), or nil when there's no
+-- clear gap. Two groups by Otsu's split; the valley between their means
+-- is the run of (lightly smoothed) 1 dB bins near its lowest; clear when
+-- that lowest is under AUTO_DEPTH of the smaller group's peak. The
+-- threshold sits a third of the way up the valley (a hit near the line
+-- goes to review rather than being lost); only within AUTO_RANGE of the
+-- profile's (at most 4 dB over it: ghost notes stay).
+DT.AUTO_SENS = true
+DT.AUTO_DEPTH = 0.2
+DT.AUTO_RANGE = { -12, 4 }
+DT.KEY_SENS_AUTO = "P_EXT:TS_DT_sens_auto"
+function DT.auto_thresh(levels, prof_thr)
+  local n_all = #levels
+  if n_all < 16 then return nil, "few" end
+  local vs = {}
+  for i, v in ipairs(levels) do vs[i] = v end
+  table.sort(vs)
+  local lo, hi = math.floor(vs[1]), math.ceil(vs[n_all]) + 1
+  local n = hi - lo
+  if n < 4 then return nil, "narrow" end
+  local h = {}
+  for i = 1, n do h[i] = 0 end
+  for _, v in ipairs(vs) do local b = math.floor(v - lo) + 1; h[b] = h[b] + 1 end
+  local sm = {}
+  for i = 1, n do sm[i] = (h[math.max(1, i - 1)] + 2 * h[i] + h[math.min(n, i + 1)]) / 4 end
+  -- Otsu over the bins
+  local tot, sum = 0, 0
+  for i = 1, n do tot = tot + h[i]; sum = sum + h[i] * (lo + i - 0.5) end
+  local wa, sa, best, cut, ma, mb = 0, 0, -1, nil, nil, nil
+  for i = 1, n - 1 do
+    wa = wa + h[i]; sa = sa + h[i] * (lo + i - 0.5)
+    local wb = tot - wa
+    if wa >= 8 and wb >= 8 then
+      local m1, m2 = sa / wa, (sum - sa) / wb
+      local v = wa * wb * (m2 - m1) ^ 2
+      if v > best then best, cut, ma, mb = v, i, m1, m2 end
+    end
+  end
+  if not cut then return nil, "one group" end
+  local pa, pb = 0, 0
+  for i = 1, cut do if sm[i] > pa then pa = sm[i] end end
+  for i = cut + 1, n do if sm[i] > pb then pb = sm[i] end end
+  local ia, ib = math.floor(ma - lo) + 1, math.floor(mb - lo) + 1
+  local m, imin = math.huge, nil
+  for i = ia, ib do
+    if sm[i] < m or (sm[i] == m and math.abs(i - cut) < math.abs(imin - cut)) then m, imin = sm[i], i end
+  end
+  if not imin then return nil, "no valley" end
+  local small = math.min(pa, pb)
+  if small <= 0 or m / small > DT.AUTO_DEPTH then return nil, string.format("no clear gap (%.2f)", m / small) end
+  local lim = m + 0.1 * small
+  local a, b = imin, imin
+  while a - 1 >= ia and sm[a - 1] <= lim do a = a - 1 end
+  while b + 1 <= ib and sm[b + 1] <= lim do b = b + 1 end
+  local thr = lo + (a - 1) + (b - a + 1) / 3
+  thr = math.floor(thr * 2 + 0.5) / 2
+  -- a gap far from the profile's is likely another split (ghost notes under
+  -- the main hits): not used
+  if prof_thr and (thr < prof_thr + DT.AUTO_RANGE[1] or thr > prof_thr + DT.AUTO_RANGE[2]) then
+    return nil, string.format("gap at %.1f dB, too far from the profile's", thr)
+  end
+  local above = 0
+  for _, v in ipairs(vs) do if v >= thr then above = above + 1 end end
+  if above < 8 then return nil, "few over" end
+  return thr
+end
+
+function DT.track_auto(track)
+  local ok, v = r.GetSetMediaTrackInfo_String(track, DT.KEY_SENS_AUTO, "", false)
+  return ok and tonumber(v) or nil
+end
+local function set_track_auto(track, db)
+  r.GetSetMediaTrackInfo_String(track, DT.KEY_SENS_AUTO, db and string.format("%.1f", db) or "", true)
+end
+
+-- A detection job: call job:step(budget) until it gives true (budget: about
+-- how long each call works, s); job.progress (0-1), job.label; job.report
+-- once done (hits, review, low, thresh, auto ...). opts: profile (name or
+-- table), mode ("replace" / "add"), selected, thresh (this threshold, no
+-- automatic one). Without a threshold set on the track (the knob), it
+-- detects at the profile's, then moves to the gap it finds in this track's
+-- levels (stored for the knob), picking again from what it kept.
+function DT.detect_job(track, opts)
+  opts = opts or {}
+  local p = opts.profile
+  if type(p) ~= "table" then p = DT.load_profile("detect", p or DT.track_profile(track)) end
+  local auto = DT.AUTO_SENS and opts.auto ~= false and not opts.thresh and not DT.track_sens(track)
+  local o2 = {}
+  for k, v in pairs(opts) do o2[k] = v end
+  o2.profile = p
+  if auto then o2.thresh = p.thresh_db end
+  local raw = detect_raw(track, o2)
+  if not auto then return raw end
+  local w = { track = track, p = p, thr = raw.thr, progress = 0, label = "", report = raw.report, phase = "raw" }
+  function w:step(budget)
+    if self.phase == "done" or self.error then return true end
+    if self.inner then
+      local done = self.inner:step(budget)
+      self.progress = 0.95 + 0.05 * (self.inner.progress or 0)
+      if not done then return false end
+      if self.inner.error then self.error = self.inner.error; return true end
+      local r2 = self.inner.report
+      self.report.hits, self.report.review, self.report.low = r2.hits, r2.review, r2.low
+      self.report.added, self.report.kept, self.report.removed = r2.added, r2.kept, r2.removed
+      self.report.thresh = self.thr
+      self.phase, self.progress = "done", 1
+      return true
+    end
+    local done = raw:step(budget)
+    self.progress, self.label, self.report = (raw.progress or 0) * 0.95, raw.label, raw.report
+    if not done then return false end
+    if raw.error then self.error = raw.error; return true end
+    if self.cancelled then self.phase = "done"; return true end
+    -- this track's levels, every take
+    local lv = {}
+    local sig = scan_sig(p)
+    for _, tk in ipairs(DT.track_takes(track, opts)) do
+      local cc = cands_load(tk, sig)
+      if cc then
+        for _, c in ipairs(cc.list) do lv[#lv + 1] = c.fdb end
+      end
+    end
+    local a, why = DT.auto_thresh(lv, p.thresh_db)
+    set_track_auto(track, a)
+    self.report.auto, self.report.auto_why = a, why
+    if a and math.abs(a - raw.thr) >= 0.25 then
+      self.thr = a
+      self.inner = DT.sens_job(track, a, { profile = p, selected = opts.selected })
+      self.label = "sensitivity"
+      return false
+    end
+    self.phase, self.progress = "done", 1
+    return true
+  end
+  function w:cancel()
+    self.cancelled = true
+    raw:cancel()
+    if self.inner then self.inner:cancel() end
+    self.phase = "done"
+  end
+  return w
+end
+
 -- Runs detection to the end in one go. Same arguments; gives the report
 -- (raises the job's error, if any).
 function DT.detect(track, opts)
   local job = DT.detect_job(track, opts)
   while not job:step(math.huge) do end
   if job.error then error(job.error, 0) end
+  return job.report
+end
+
+-- Moves the threshold in one go (tests); gives the report
+function DT.resens(track, thr, opts)
+  local job = DT.sens_job(track, thr, opts)
+  while not job:step(math.huge) do end
+  if job.error then error(job.error, 0) end
+  job.report.rescan = job.rescan
   return job.report
 end
 

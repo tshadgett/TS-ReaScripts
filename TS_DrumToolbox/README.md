@@ -36,7 +36,8 @@ the current drum's hits; the panel under them is the open tab's.
   hand always wins.
 - **Detect**: every hit on the kit's drums, in the background, then the
   bleed check across the kit. Hits to look at are marked for review in
-  the lanes.
+  the lanes. A Sensitivity knob per track moves the hits live; Detect
+  starts it in the gap between the track's hits and its bleed.
 - **Align**: second mics to their drum and the rest to the reference,
   measured on the hits. Moves the items, or the audio inside them.
 - **Quantise**: the whole kit cut at the same points and moved to the

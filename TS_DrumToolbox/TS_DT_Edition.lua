@@ -28,7 +28,7 @@
 local ED = {}
 
 -- the release both editions are; Pro must be the same
-ED.RELEASE = "1.0.10"
+ED.RELEASE = "1.0.11"
 
 -- where ReaPack puts each edition's files, under REAPER's Scripts
 ED.STANDARD_DIR = "TS-ReaScripts/TS_DrumToolbox/"

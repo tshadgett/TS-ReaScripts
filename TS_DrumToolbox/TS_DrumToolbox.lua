@@ -1,14 +1,14 @@
 -- @description TS_DrumToolbox - offline drum detection, bleed control, replacement, gate and noise for the whole kit
 -- @author Tim Shadgett
--- @version 1.0.10
+-- @version 1.0.11
 -- @changelog
---   Detect: Close-up - a hit sample by sample, in its own window. Place
---   its marker by hand: drag it (snaps to the zero crossing, or any
---   sample) or nudge it with the arrow keys. A placed hit is locked and
---   stays exactly there; Back to detected undoes it. Step through all
---   hits, the ones to review or the ones placed by hand; zoom +-0.5 to
---   +-10 ms, with 60 ms around it. Open it with a double-click on a hit,
---   Z, or the magnifier by Decide.
+--   Detect: a Sensitivity knob for each track. Turn it and the hits
+--   follow as you go; each track keeps its setting. Detect also finds a
+--   starting point from the track itself - the gap between its hits and
+--   its bleed - and shows it as "auto".
+--   Confidence is now scored against the drum's own hits, so tracks like
+--   snare bottom and hi-hat no longer send almost every hit to review.
+--   A loud hit just after a quiet bleed blip is no longer missed.
 -- @provides
 --   [nomain] TS_DrumToolbox_core.lua
 --   [nomain] TS_DT_Edition.lua
@@ -702,6 +702,69 @@ local function run_detect()
   end
 end
 
+-- ---------------------------------------------------------------------
+-- sensitivity (Detect's knob): a track's threshold over its profile's.
+-- Turning it moves the hits live - picked again from what Detect kept,
+-- measured where new - in the background, one track at a time; on
+-- release, the bleed check and one undo point.
+-- ---------------------------------------------------------------------
+UI.pthr = {}
+function UI.profile_thresh(name)
+  local v = UI.pthr[name or ""]
+  if not v then
+    local p = DT.load_profile("detect", name)
+    v = p and p.thresh_db or -30
+    UI.pthr[name or ""] = v
+  end
+  return v
+end
+-- where the knob starts: found from the track by the last Detect (a gap
+-- between its hits and its bleed), else the profile's
+function UI.sens_def(e)
+  return DT.track_auto(e.track) or UI.profile_thresh(e.profile)
+end
+function UI.sens_of(e)
+  return DT.track_sens(e.track) or UI.sens_def(e)
+end
+-- the knob moved (live: the track has hits to move)
+function UI.sens_want(e, thr, live)
+  local ss = S.sens
+  if not ss or ss.e.track ~= e.track then ss = { e = e, done_thr = UI.sens_of(e) }; S.sens = ss end
+  ss.want, ss.live = thr, live
+end
+function UI.sens_release(e, thr)
+  local def = UI.sens_def(e)
+  DT.set_track_sens(e.track, math.abs(thr - def) > 0.01 and thr or nil)
+  local ss = S.sens
+  if ss and ss.e.track == e.track then ss.released = true end
+end
+local function run_sens()
+  local ss = S.sens
+  if not ss then return end
+  if ss.job then
+    if ss.job:step(0.025) then
+      if ss.job.error then ss.err = ss.job.error end
+      ss.done_thr, ss.job = ss.job.thr, nil
+      invalidate()
+    end
+    return
+  end
+  if ss.live and ss.want and ss.want ~= ss.done_thr then
+    ss.job = DT.sens_job(ss.e.track, ss.want, { profile = ss.e.profile })
+    ss.rescan = ss.job.rescan
+    return
+  end
+  if ss.released then
+    if ss.live then
+      pcall(DT.kit_check, ss.e.track, { profile = ss.e.profile, kit = DT.kit_tracks() })
+      r.Undo_OnStateChange2(0, "TS DrumToolbox: sensitivity")
+    end
+    S.sens_err = ss.err
+    S.sens = nil
+    invalidate()
+  end
+end
+
 local function stop_detect()
   local d = S.det
   if d and d.job then d.job:cancel() end
@@ -1096,6 +1159,7 @@ local function draw_detect(kit)
   end
   local d = S.det
   local busy = d ~= nil or S.meas ~= nil
+  local sbusy = S.sens ~= nil     -- a knob still being applied
   -- last detection's per-track notes (bleed sources)
   local last = {}
   if S.det_result then for _, l in ipairs(S.det_result.lines) do last[l.name] = l end end
@@ -1104,7 +1168,7 @@ local function draw_detect(kit)
   if d then
     if icon_button("##stop", "stop", "Stop (tracks not reached keep their hit maps)") then stop_detect() end
   else
-    ImGui.BeginDisabled(ctx, n_on == 0 or busy)
+    ImGui.BeginDisabled(ctx, n_on == 0 or busy or sbusy)
     if icon_button("##detect_kit", "detect", string.format("Detect the %d ticked track%s", n_on, n_on == 1 and "" or "s"), "main") then
       start_detect(kit)
     end
@@ -1128,11 +1192,12 @@ local function draw_detect(kit)
 
   -- the kit's detected tracks
   local flags = ImGui.TableFlags_RowBg | ImGui.TableFlags_BordersInnerH
-  if ImGui.BeginTable(ctx, "detect_tbl", 7, flags) then
+  if ImGui.BeginTable(ctx, "detect_tbl", 8, flags) then
     ImGui.TableSetupColumn(ctx, "", FIXED, 26)
     ImGui.TableSetupColumn(ctx, "Track", FIXED, math.max(tw("Track"),
       widest(rows, function(e) return e.name end, function(e) return 8 + (e.role == "bleed" and tw(" bleed source") + 8 or 0) end)) + 16)
     ImGui.TableSetupColumn(ctx, "Profile", FIXED, math.max(tw("Profile"), widest(rows, function(e) return e.profile or "" end)) + 16)
+    ImGui.TableSetupColumn(ctx, "Sensitivity", FIXED, math.max(tw("Sensitivity"), 26 + tw("-66.0 dB auto ...")) + 16)
     ImGui.TableSetupColumn(ctx, "Hits", FIXED, tw("99999") + 24)
     ImGui.TableSetupColumn(ctx, "To review", FIXED, tw("999 (99 red)") + 16)
     ImGui.TableSetupColumn(ctx, "Bleed discounted", STRETCH, 1)
@@ -1155,6 +1220,30 @@ local function draw_detect(kit)
       if ticked(e) then ImGui.Text(ctx, e.name) else ImGui.TextDisabled(ctx, e.name) end
       if e.role == "bleed" then ImGui.SameLine(ctx); ImGui.TextDisabled(ctx, "bleed source") end
       ImGui.TableNextColumn(ctx); ImGui.TextDisabled(ctx, e.profile or "")
+      ImGui.TableNextColumn(ctx)
+      do
+        local ss = S.sens
+        local mine = ss and ss.e.track == e.track
+        local thr = (mine and ss.want) or UI.sens_of(e)
+        local def = UI.sens_def(e)
+        local auto = DT.track_auto(e.track) ~= nil
+        local set = DT.track_sens(e.track) ~= nil or (mine and math.abs(thr - def) > 0.01)
+        local kd = ImGui.GetTextLineHeight(ctx) + 8
+        ImGui.BeginDisabled(ctx, busy or (ss ~= nil and not mine))
+        local ch, nv, done = UI.knob("##sens", thr, DT.SENS_LO, DT.SENS_HI, def, kd, 0.5, true, set, function(v)
+          return string.format("Hits over %.1f dB\nDrag up: more hits (Shift: fine)\nDouble-click: %s %.1f dB",
+            v, auto and "auto" or "profile", def) end)
+        ImGui.EndDisabled(ctx)
+        if ch then UI.sens_want(e, nv, e.hits ~= nil) end
+        if done then UI.sens_release(e, ch and nv or thr) end
+        ImGui.SameLine(ctx, 0, 6)
+        ImGui.AlignTextToFramePadding(ctx)
+        local s_ = string.format("%.1f dB", thr)
+        if set then ImGui.Text(ctx, s_) else ImGui.TextDisabled(ctx, s_ .. (auto and " auto" or "")) end
+        if mine and (ss.job or (ss.live and ss.want ~= ss.done_thr)) then
+          ImGui.SameLine(ctx, 0, 4); ImGui.TextColored(ctx, COL.accent, ss.rescan and "scanning" or "...")
+        end
+      end
       ImGui.TableNextColumn(ctx)
       if running then
         ImGui.ProgressBar(ctx, d.job and d.job.progress or 0, -1, 0, "")
@@ -1189,6 +1278,7 @@ local function draw_detect(kit)
   if res then
     for _, er in ipairs(res.errors) do ImGui.TextColored(ctx, COL.lo, er) end
   end
+  if S.sens_err then ImGui.TextColored(ctx, COL.lo, "Sensitivity: " .. S.sens_err) end
 end
 
 
@@ -3702,6 +3792,55 @@ end
 
 -- a vertical strip for a level in dB (lo .. hi): drag, double-click 0 dB.
 -- Gives changed, value, released.
+-- A knob: value v in lo..hi, turned by dragging up (more) / down (less),
+-- Shift for fine; double-click: back to def. `rev`: turning right lowers
+-- the value (a threshold shown as sensitivity). Drawn as an arc with its
+-- pointer; `on` false: dimmed (a value that's only the default). Gives
+-- changed, value, released.
+UI.kn = {}
+function UI.knob(id, v, lo, hi, def, d, step, rev, on, tipx)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  ImGui.InvisibleButton(ctx, id, d, d)
+  local hv, act_ = ImGui.IsItemHovered(ctx), ImGui.IsItemActive(ctx)
+  if hv or act_ then UI.cursor("ns") end
+  local done = ImGui.IsItemDeactivated(ctx)
+  local nv = v
+  local function frac(val) local f = (clampv(val, lo, hi) - lo) / (hi - lo); return rev and 1 - f or f end
+  if ImGui.IsItemActivated(ctx) then
+    local _, my = ImGui.GetMousePos(ctx)
+    UI.kn[id] = { f = frac(v), my = my }
+  end
+  local k = UI.kn[id]
+  if act_ and k then
+    local _, my = ImGui.GetMousePos(ctx)
+    local mods = ImGui.GetKeyMods and ImGui.GetKeyMods(ctx) or 0
+    local fine = mods & (K("Mod_Shift", "Key_ModShift") or 0) ~= 0
+    local f = clampv(k.f + (k.my - my) / (fine and 800 or 160), 0, 1)
+    if fine then k.f, k.my = f, my end
+    local raw = rev and (hi - f * (hi - lo)) or (lo + f * (hi - lo))
+    nv = clampv(math.floor(raw / step + 0.5) * step, lo, hi)
+  end
+  if not act_ then UI.kn[id] = nil end
+  if def and hv and ImGui.IsMouseDoubleClicked(ctx, 0) then nv = def; done = true end
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local cx, cy, rr = x + d / 2, y + d / 2, d / 2 - 2
+  local a0, a1 = math.pi * 0.75, math.pi * 2.25
+  local hot = hv or act_
+  local col = on and COL.accent or COL.dim
+  ImGui.DrawList_PathArcTo(dl, cx, cy, rr, a0, a1, 24)
+  ImGui.DrawList_PathStroke(dl, COL.chip_on, 0, 3)
+  local a = a0 + frac(nv) * (a1 - a0)
+  if a > a0 + 0.01 then
+    ImGui.DrawList_PathArcTo(dl, cx, cy, rr, a0, a, 24)
+    ImGui.DrawList_PathStroke(dl, col, 0, 3)
+  end
+  ImGui.DrawList_AddCircleFilled(dl, cx, cy, rr - 4, hot and COL.chip_hov or COL.chip)
+  ImGui.DrawList_AddLine(dl, cx + math.cos(a) * (rr - 9), cy + math.sin(a) * (rr - 9),
+    cx + math.cos(a) * (rr - 3), cy + math.sin(a) * (rr - 3), hot and COL.text or COL.label, 2)
+  if hot and tipx then ImGui.SetTooltip(ctx, type(tipx) == "function" and tipx(nv) or tipx) end
+  return nv ~= v, nv, done
+end
+
 function UI.vstrip(id, v, lo, hi, w, h, tipx)
   local x, y = ImGui.GetCursorScreenPos(ctx)
   ImGui.InvisibleButton(ctx, id, w, h)
@@ -4045,6 +4184,7 @@ local function loop()
     -- jobs carry on; the context stays alive without drawing anything
     poll_align()
     run_detect()
+    run_sens()
     run_measure()
 --@pro TS_DT_Pro_Window.lua:13
     poll_audition()
@@ -4055,6 +4195,7 @@ local function loop()
   UI.take_focus()
   poll_align()
   run_detect()
+  run_sens()
   run_measure()
 --@pro TS_DT_Pro_Window.lua:14
   poll_audition()
