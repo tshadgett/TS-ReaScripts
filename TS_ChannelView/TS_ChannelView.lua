@@ -1,11 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.14.0
+-- @version 4.14.1
 -- @changelog
---  Fixed: a bar action that removed the shown track stopped ChannelView.
---  Pro: Stacks (plugins' own windows under one another, each stack
---  filling the row) and Linked (macros and modulators on a plugin's own
---  window). See the CHANGELOG.
+--  Pro: Float opens the plugin in REAPER's own floating window, so typing
+--  into it and undo work as in REAPER. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
