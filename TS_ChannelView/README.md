@@ -115,6 +115,10 @@ selection).
 - The macros and modulators are strips across the top, the sends and
   receives strips across the foot. They stay put while the plugins scroll
   between them. Its View menu shows or hides each of the four.
+- **Scrolling:** the wheel scrolls the column where no control takes it;
+  a tilt wheel (or a trackpad's sideways swipe) always does, over a
+  plugin's own window too: tilted right, down. The scrollbar at the right
+  edge widens while the pointer is near it.
 - Containers and parallel runs are bracketed down the left; only the
   plugins inside one move in to make room. Click a container's strip for
   its menu. Drag a panel by its header to move the plugin.

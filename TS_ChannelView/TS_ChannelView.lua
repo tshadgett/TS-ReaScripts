@@ -2621,13 +2621,19 @@ local function rack_inside(rack_w)
     end
     if add_tile(C.HEADER_H + C.S(12), rack_w) then B.open_menu(nil) end
   end
-  -- the wheel scrolls the column, when no control took it
+  -- the wheel scrolls the column, when no control took it; a tilt wheel
+  -- or a trackpad's sideways axis always does (tilted right, down), over
+  -- a plugin's own window too (TS_FXFrame keeps that from the plugin)
   if ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_ChildWindows) then
-    local wy = ImGui.GetMouseWheel(ctx)
-    if wy ~= 0 and not W.wheel_taken() then
-      ImGui.SetScrollY(ctx, ImGui.GetScrollY(ctx) - wy * C.WHEEL_SCROLL_PX)
+    local wy, wx = ImGui.GetMouseWheel(ctx)
+    local d = wx or 0
+    if wy ~= 0 and not W.wheel_taken() then d = d + wy end
+    if d ~= 0 then
+      ImGui.SetScrollY(ctx, ImGui.GetScrollY(ctx) - d * C.WHEEL_SCROLL_PX)
     end
   end
+  local pwx = P.PW and P.PW.take_wheel and P.PW.take_wheel() or 0
+  if pwx ~= 0 then ImGui.SetScrollY(ctx, ImGui.GetScrollY(ctx) - pwx * C.WHEEL_SCROLL_PX) end
   -- a panel being dragged: the drop marker across the column
   if app.drag then
     local _, my = ImGui.GetMousePos(ctx)
@@ -2662,7 +2668,10 @@ end
 -- sits in the window's own margin at the right edge (as thin as that
 -- margin), so the column keeps the same margins either side whether it's
 -- showing or not; with a drawer on the right, an 8 px one is kept room for.
+-- With the pointer near it (or dragging it) it's C.RACK_SB_WIDE, over the
+-- column's edge rather than pushing the plugins along.
 C.RACK_SB = 8
+C.RACK_SB_WIDE = 14
 local function rack_column(col_w, col_h)
   local x0, y0 = ImGui.GetCursorScreenPos(ctx)
   local wx = ImGui.GetWindowPos(ctx)
@@ -2703,7 +2712,13 @@ local function rack_column(col_w, col_h)
   -- (the window clips its children half a margin in: let this one reach
   -- the edge, so its scrollbar isn't cut)
   ImGui.PushClipRect(ctx, x0, y0 + top_h, x0 + col_w + reach, y0 + top_h + mid_h, false)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ScrollbarSize, sb_w)
+  local wide_w = math.max(sb_w, C.S(C.RACK_SB_WIDE))
+  local mx, my = ImGui.GetMousePos(ctx)
+  local edge_x = x0 + col_w + reach
+  local near = mx >= edge_x - wide_w - 2 and mx <= edge_x + 2 and my >= y0 + top_h and my < y0 + top_h + mid_h
+    and ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_RootAndChildWindows)
+  app.rack_sb_wide = near or (app.rack_sb_wide and ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left)) or false
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ScrollbarSize, app.rack_sb_wide and wide_w or sb_w)
   local open = ImGui.BeginChild(ctx, "rackcol", col_w + reach, mid_h, 0,
       ImGui.WindowFlags_NoScrollWithMouse | ImGui.WindowFlags_HorizontalScrollbar)
   ImGui.PopStyleVar(ctx)

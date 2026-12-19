@@ -1,5 +1,14 @@
 # ChannelView — changelog
 
+## 4.14.2 — scrolling the rack
+
+### ChannelView Pro
+
+- **The rack** scrolls up and down with a tilt wheel or a trackpad's
+  sideways swipe, over a plugin's own window too (which keeps the ordinary
+  wheel for its knobs): tilted right, down. Its scrollbar widens while the
+  pointer is near the column's right edge, so it's easy to grab.
+
 ## TS_FXFrame 1.2.8
 
 - **Undo:** a change made in a plugin shown in a panel is an undo point,
