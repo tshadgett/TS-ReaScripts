@@ -2038,57 +2038,13 @@ local function panel_row(row_h, row_w)
         return io
       end
 
-      -- Centring needs the row's full width up front, so measure first.
-      -- Only worth it when everything fits; once the panels overflow they
-      -- pack left and the row scrolls, which is the only sane behaviour.
-      if C.ROW_ALIGN == "centre" and #app.chain > 0 and not stacks then
-        local total = C.PANEL_GAP + C.ADD_TILE_W
-        local fst0 = frozen_state()
-        if fst0.levels > 0 then total = total + #frozen_names(fst0) * (26 + C.PANEL_GAP) end
-        for i, fx in ipairs(app.chain) do
-          local lay, k = layout_for(fx)
-          local has_meter = M.meter_of(lay) ~= nil
-                            and T.reports_gr(app.track, fx.addr, fx.guid)
-          -- (Pro, TS_FXFrame: a panel showing the plugin's own window is as wide as it)
-          local own_w = P.PW and P.PW.ok() and P.PW.HOST and not St.is_collapsed(fx.guid)
-            and not fx.is_container and not fx.container_panel and P.PW.showing(app.track, fx, lay)
-            and P.plugin_panel_w(fx, panel_h(i), io_of(i, fx, lay))
-          total = total + (own_w or P.width(P.visible(P.form_layout(lay, panel_h(i)).controls or {}, app.track, fx), panel_h(i),
-                                  St.is_collapsed(fx.guid), has_meter, k,
-                                  io_of(i, fx, lay),
-                                  St.is_gr_open(fx.guid), M.locked(lay),
-                                  (not P.own_eq(k) and not P.own_rc(k)) and P.canvas_of(lay) or nil))
-          if i > 1 then total = total + C.PANEL_GAP end
-          if shared[i] then total = total + C.IO_COL_W + C.PANEL_GAP end
-        end
-        local avail_w = ImGui.GetContentRegionAvail(ctx)
-        if total < avail_w then
-          ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + (avail_w - total) * 0.5)
-        end
-      end
-
-      local row_top = select(2, ImGui.GetCursorScreenPos(ctx))
-      app.brk_top = row_top
-      -- the frozen plugins first, as narrow strips where they were
-      local fst = frozen_state()
-      if fst.levels > 0 then
-        for k, name in ipairs(frozen_names(fst)) do
-          local sx = ImGui.GetCursorScreenPos(ctx)
-          frozen_strip(ctx, "fz" .. k, sx, row_top, 26, inner_h, name, fst)
-          ImGui.SetCursorScreenPos(ctx, sx + 26 + C.PANEL_GAP, row_top)
-        end
-      end
-      if #app.chain == 0 and fst.levels == 0 then
-        ImGui.TextDisabled(ctx, "No plugins on this track yet \u{2014}")
-        ImGui.SameLine(ctx)
-      end
       -- (Stacks: arranged all at once, then drawn column by column: a
       -- plugin's own window at its own size, under the one before it where
       -- it fits; controls in the room left under it; the rest (folded,
       -- containers, canvases, locked) a column of their own. A column of
       -- plugins' windows alone is scaled to reach the row's foot, and every
       -- panel in a column is its width.)
-      local by, sx0, items
+      local by, by_w, sx0, items
       if stacks then
         items = {}
         for i, fx in ipairs(app.chain) do
@@ -2119,9 +2075,65 @@ local function panel_row(row_h, row_w)
           end
           items[i] = it
         end
-        by = require("TS_CV_Stacks").layout(items, inner_h, C.PANEL_GAP, 1.5)
-        sx0 = ImGui.GetCursorScreenPos(ctx)
+        by, by_w = require("TS_CV_Stacks").layout(items, inner_h, C.PANEL_GAP, 1.5)
       end
+
+      -- Centring needs the row's full width up front, so measure first.
+      -- Only worth it when everything fits; once the panels overflow they
+      -- pack left and the row scrolls, which is the only sane behaviour.
+      if C.ROW_ALIGN == "centre" and #app.chain > 0 and not stacks then
+        local total = C.PANEL_GAP + C.ADD_TILE_W
+        local fst0 = frozen_state()
+        if fst0.levels > 0 then total = total + #frozen_names(fst0) * (26 + C.PANEL_GAP) end
+        for i, fx in ipairs(app.chain) do
+          local lay, k = layout_for(fx)
+          local has_meter = M.meter_of(lay) ~= nil
+                            and T.reports_gr(app.track, fx.addr, fx.guid)
+          -- (Pro, TS_FXFrame: a panel showing the plugin's own window is as wide as it)
+          local own_w = P.PW and P.PW.ok() and P.PW.HOST and not St.is_collapsed(fx.guid)
+            and not fx.is_container and not fx.container_panel and P.PW.showing(app.track, fx, lay)
+            and P.plugin_panel_w(fx, panel_h(i), io_of(i, fx, lay))
+          total = total + (own_w or P.width(P.visible(P.form_layout(lay, panel_h(i)).controls or {}, app.track, fx), panel_h(i),
+                                  St.is_collapsed(fx.guid), has_meter, k,
+                                  io_of(i, fx, lay),
+                                  St.is_gr_open(fx.guid), M.locked(lay),
+                                  (not P.own_eq(k) and not P.own_rc(k)) and P.canvas_of(lay) or nil))
+          if i > 1 then total = total + C.PANEL_GAP end
+          if shared[i] then total = total + C.IO_COL_W + C.PANEL_GAP end
+        end
+        local avail_w = ImGui.GetContentRegionAvail(ctx)
+        if total < avail_w then
+          ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + (avail_w - total) * 0.5)
+        end
+      end
+
+      -- (Stacks: the whole arrangement, its width known now)
+      if C.ROW_ALIGN == "centre" and by and #app.chain > 0 then
+        local total = by_w + C.PANEL_GAP + C.ADD_TILE_W
+        local fst0 = frozen_state()
+        if fst0.levels > 0 then total = total + #frozen_names(fst0) * (26 + C.PANEL_GAP) end
+        local avail_w = ImGui.GetContentRegionAvail(ctx)
+        if total < avail_w then
+          ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + (avail_w - total) * 0.5)
+        end
+      end
+
+      local row_top = select(2, ImGui.GetCursorScreenPos(ctx))
+      app.brk_top = row_top
+      -- the frozen plugins first, as narrow strips where they were
+      local fst = frozen_state()
+      if fst.levels > 0 then
+        for k, name in ipairs(frozen_names(fst)) do
+          local sx = ImGui.GetCursorScreenPos(ctx)
+          frozen_strip(ctx, "fz" .. k, sx, row_top, 26, inner_h, name, fst)
+          ImGui.SetCursorScreenPos(ctx, sx + 26 + C.PANEL_GAP, row_top)
+        end
+      end
+      if #app.chain == 0 and fst.levels == 0 then
+        ImGui.TextDisabled(ctx, "No plugins on this track yet \u{2014}")
+        ImGui.SameLine(ctx)
+      end
+      if stacks then sx0 = ImGui.GetCursorScreenPos(ctx) end
       if P.PW then P.PW.STACK = stacks end
       -- (a panel drawn wider than its column was reckoned: the columns
       -- after it moved along by that)

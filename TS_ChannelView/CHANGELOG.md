@@ -1,5 +1,13 @@
 # ChannelView — changelog
 
+## 4.14.3 — Stacks, centred
+
+### ChannelView Pro
+
+- **Stacks** follow *Panel alignment: Centred* in ChannelView: the stacks
+  sit in the middle of the row while they fit. The TCP window's open row
+  starts at the left.
+
 ## 4.14.2 — scrolling the rack
 
 ### ChannelView Pro

@@ -1591,7 +1591,9 @@ one another, so a tall row isn't half empty. Options ▸ Panels ▸
 - **Dragging a panel** over one with another above or below it (in the
   rack, beside it), the marker shows where it lands in that stack;
   elsewhere it goes between stacks.
-- No shared In / Out meters between panels, and no centring, in Stacks.
+- No shared In / Out meters between panels in Stacks. With *Panel
+  alignment: Centred*, ChannelView's stacks sit in the middle while they
+  fit; the TCP window's open row starts at the left.
 - Plugins out of sight are opened, hidden, to arrange the row, so it's in
   place before you scroll to them.
 
