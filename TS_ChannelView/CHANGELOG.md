@@ -1,5 +1,15 @@
 # ChannelView — changelog
 
+## TS_FXFrame 1.2.8
+
+- **Undo:** a change made in a plugin shown in a panel is an undo point,
+  as it is in REAPER's own window (it wasn't: REAPER makes those from its
+  window).
+- **Send all keys to the plugin** (Pro, right-click a panel ▸ *Its own
+  window*, per plugin): while it has the keyboard focus, keys go to the
+  plugin, not REAPER's shortcuts, for plugins whose typing the shortcuts
+  took.
+
 ## 4.14.1 — Float in REAPER's own window
 
 ### ChannelView Pro
