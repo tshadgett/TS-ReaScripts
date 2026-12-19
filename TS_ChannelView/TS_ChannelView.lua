@@ -1,9 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.14.2
+-- @version 4.14.3
 -- @changelog
---  Pro: the rack scrolls with a tilt wheel, over a plugin's own window
---  too, and its scrollbar widens under the pointer. See the CHANGELOG.
+--  Pro: Stacks follow Panel alignment: Centred in ChannelView. See the
+--  CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
