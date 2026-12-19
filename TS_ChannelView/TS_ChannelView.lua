@@ -1,9 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.14.1
+-- @version 4.14.2
 -- @changelog
---  Pro: Float opens the plugin in REAPER's own floating window, so typing
---  into it and undo work as in REAPER. See the CHANGELOG.
+--  Pro: the rack scrolls with a tilt wheel, over a plugin's own window
+--  too, and its scrollbar widens under the pointer. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
