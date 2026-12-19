@@ -2338,6 +2338,14 @@ local function panel_menu()
       St.set_own_gui(fx.guid, not def, not def)   -- this one follows
     end
     if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Every instance of this plugin, unless one says otherwise.") end
+    -- typing into it: every key to the plugin (TS_FXFrame 1.2.8)
+    local keys = P.PW.keys_to_plugin and P.PW.keys_to_plugin(app.track, fx)
+    if keys ~= nil then
+      if ImGui.MenuItem(ctx, "Send all keys to the plugin", nil, keys) then P.PW.set_keys_to_plugin(app.track, fx, not keys) end
+      if ImGui.IsItemHovered(ctx) then
+        ImGui.SetTooltip(ctx, "While it has the keyboard focus, keys go to it,\nnot to REAPER's shortcuts. Every instance of this plugin.")
+      end
+    end
     -- a part of its window in the panel instead of the whole (Pro)
     if P.PW.set_crop then
       ImGui.Separator(ctx)

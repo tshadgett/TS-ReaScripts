@@ -1677,6 +1677,20 @@ picker uses an optgroup per group.
   the frame: one that removed the shown track ran mid-frame and the row
   read a dead track. The row also checks the track before its widths.
 
+## Float in REAPER's own window (4.14.1)
+
+- A frame's editor isn't inside REAPER's FX window, and REAPER decides a
+  key (plugin or shortcut) and makes a parameter's undo point from in
+  there. So Float (T.float_hook, TS_CV_PluginWindow toggle_float) closes
+  any frame of the FX and opens REAPER's floating window (TrackFX_Show 3).
+- ExtState "nf:<fx GUID>" (not persisted) tells every script's PW it's
+  floated: native_up (flag, no frame, REAPER's window there) keeps
+  PW.showing false, so no panel captures that window. Gone once the window
+  is; Float again hides it (TrackFX_Show 2); the panel's plugin-window
+  button drops the flag and claims it, and the panel captures the window.
+- is_floating: a frame in its own window (state 2, 3, from before), else
+  nil: REAPER's own (T.native_floating).
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

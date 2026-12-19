@@ -15228,15 +15228,37 @@ if pcall(require, "TS_CV_PluginWindow") then
     -- (its frame out of the stand-in's list: the checks after count them)
     for id, x in pairs(fr) do if x == f then fr[id] = nil; nid = nid - 1 end end
   end
-  -- Float: out of its panel into a frame of its own; the panel shows its
-  -- controls; the plugin-window button puts it back
-  Tm.toggle_float(track, 3)
-  check("plugin window: Float pops it out", tostring(fr[1].state) .. " " .. tostring(PWm.popped(track, fx)) .. " "
-    .. tostring(PWm.showing(track, fx, L)) .. " " .. tostring(Tm.is_floating(track, 3)), "2 true false true")
-  PWm.toggle_here(track, fx, L)
-  frames(fx, 1, nil, L)
-  check("plugin window: put back in its panel", tostring(fr[1].state) .. " " .. tostring(PWm.showing(track, fx, L))
-    .. " " .. tostring(Tm.is_floating(track, 3)), "4 true false")
+  -- Float: REAPER's own floating window, out of its panel; the panel shows
+  -- its controls; the plugin-window button puts it back
+  do
+    local ext, open = {}, false
+    local ge, se, de = reaper.GetExtState, reaper.SetExtState, reaper.DeleteExtState
+    local sh, gf, gg = reaper.TrackFX_Show, reaper.TrackFX_GetFloatingWindow, reaper.TrackFX_GetFXGUID
+    reaper.TrackFX_GetFXGUID = function(t, addr) if addr == 3 then return fx.guid end return gg(t, addr) end
+    reaper.GetExtState = function(sec, k) return ext[sec .. k] or "" end
+    reaper.SetExtState = function(sec, k, v) ext[sec .. k] = v end
+    reaper.DeleteExtState = function(sec, k) ext[sec .. k] = nil end
+    reaper.TrackFX_Show = function(_, addr, how) if addr == 3 then open = how == 3 end end
+    reaper.TrackFX_GetFloatingWindow = function(_, addr) return (addr == 3 and open) and "FLOAT" or nil end
+    Tm.toggle_float(track, 3)
+    check("plugin window: Float opens REAPER's window, out of its panel", tostring(fr[1].state) .. " " .. tostring(open) .. " "
+      .. tostring(PWm.showing(track, fx, L)) .. " " .. tostring(Tm.is_floating(track, 3)), "0 true false true")
+    Tm.toggle_float(track, 3)
+    check("plugin window: Float again closes it, the panel has it back", tostring(open) .. " " .. tostring(PWm.showing(track, fx, L)),
+      "false true")
+    Tm.toggle_float(track, 3)
+    PWm.toggle_here(track, fx, L)
+    frames(fx, 1, nil, L)
+    clock = clock + 3
+    frames(fx, 3, nil, L)
+    local id = reaper.TS_FXFrame_Find(track, 3)
+    check("plugin window: put back in its panel", tostring(fr[id] and fr[id].state) .. " " .. tostring(PWm.showing(track, fx, L))
+      .. " " .. tostring(Tm.is_floating(track, 3)), "4 true false")
+    reaper.GetExtState, reaper.SetExtState, reaper.DeleteExtState = ge, se, de
+    reaper.TrackFX_Show, reaper.TrackFX_GetFloatingWindow, reaper.TrackFX_GetFXGUID = sh, gf, gg
+    -- (the closed frame out of the stand-in's list, as the checks after expect)
+    if id ~= 1 then fr[1] = fr[id]; fr[id] = nil; nid = 1 end
+  end
   -- its controls instead: the plugin closes, this instance remembers
   PWm.toggle_here(track, fx, L)
   check("plugin window: its controls", tostring(fr[1].state) .. " " .. tostring(PWm.wanted(fx, L)) .. " "
@@ -15259,11 +15281,20 @@ if pcall(require, "TS_CV_PluginWindow") then
     Stm.set_own_gui(fxn.guid, false, false)
     reaper.GetExtState, reaper.SetExtState = ge, se
   end
-  -- Float on a panel showing its controls: a frame of its own
-  Tm.toggle_float(track, 9)
-  check("plugin window: Float opens a frame of its own", tostring(fr[3] and fr[3].state), "1")
-  Tm.toggle_float(track, 9)
-  check("plugin window: and closes it", tostring(fr[3].state), "0")
+  -- Float on a panel showing its controls: REAPER's own window, no frame
+  do
+    local shown, ext = {}, {}
+    local sh, gf, se, de = reaper.TrackFX_Show, reaper.TrackFX_GetFloatingWindow, reaper.SetExtState, reaper.DeleteExtState
+    reaper.TrackFX_Show = function(_, addr, how) shown[addr] = how == 3 end
+    reaper.TrackFX_GetFloatingWindow = function(_, addr) return shown[addr] and "FLOAT" or nil end
+    reaper.SetExtState = function(sec, k, v) ext[sec .. k] = v end
+    reaper.DeleteExtState = function(sec, k) ext[sec .. k] = nil end
+    Tm.toggle_float(track, 9)
+    check("plugin window: Float opens REAPER's window, no frame", tostring(shown[9]) .. " " .. tostring(fr[3]), "true nil")
+    Tm.toggle_float(track, 9)
+    check("plugin window: and closes it", tostring(shown[9]), "false")
+    reaper.TrackFX_Show, reaper.TrackFX_GetFloatingWindow, reaper.SetExtState, reaper.DeleteExtState = sh, gf, se, de
+  end
   -- kept with the layout
   M.set("PWPlug", { own_gui = true, controls = { { param = 0, type = "knob", label = "" } } }); M.save(); M.reload()
   check("plugin window: kept with the layout", tostring(M.get("PWPlug").own_gui) .. " " .. tostring(M.copy(M.get("PWPlug")).own_gui), "true true")

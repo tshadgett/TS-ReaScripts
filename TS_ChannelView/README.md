@@ -189,9 +189,10 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
   place scrolls in the panel.
 - **The horizontal wheel** over a plugin scrolls the row, as over the
   rest of ChannelView.
-- **Float** takes the plugin out into a window of its own (dockable,
-  with a header); the panel shows its controls meanwhile, and its
-  plugin-window button brings the plugin back.
+- **Float** opens the plugin in REAPER's own floating window, where
+  typing into it and undo are REAPER's own; every panel showing it shows
+  its controls meanwhile. Close that window, or Float again, or the
+  panel's plugin-window button, and it's back in its panel.
 - **One place at a time.** A plugin's window shows in one of ChannelView,
   its popped-out panels, the rack and the TCP window: the last one you
   showed it in. The others show its controls, and their plugin-window
@@ -274,7 +275,8 @@ several plugins make a strip of your own.
   modulators link through *Linked*, above), and its tooltips go under it. A menu over a plugin hides it while
   the menu is open.
 - Typing into some plugins (Softube's, for one) works only in REAPER's own
-  windows: use the panel's Float button for that.
+  window, and REAPER makes the undo point for a change made in a plugin
+  from there too: use the panel's Float button for those.
 - The tilt wheel over a UAD plugin stays with the plugin (it uses it for
   its own controls), so the row doesn't scroll there.
 - A plugin that changes its own size (on a preset, say) keeps that size

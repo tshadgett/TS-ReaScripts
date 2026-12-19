@@ -1,5 +1,15 @@
 # ChannelView — changelog
 
+## 4.14.1 — Float in REAPER's own window
+
+### ChannelView Pro
+
+- **Float** (the panel header's button, and the *Float selected plugin*
+  action) opens the plugin in REAPER's own floating window, no longer
+  TS_FXFrame's: typing into the plugin, its shortcuts and undo work as
+  they do in REAPER. Panels showing the plugin show its controls
+  meanwhile; close the window, or Float again, and it's back in its panel.
+
 ## TS_FXFrame 1.2.7
 
 - **Windows:** plugins no longer show through in a popped-out panel's
