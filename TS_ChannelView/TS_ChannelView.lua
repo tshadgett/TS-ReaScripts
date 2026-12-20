@@ -425,7 +425,9 @@ end or nil
 
 -- The rack locked to one track (the padlock in its header bar): it stays
 -- on that track whatever's selected. Kept with the project, by the track's
--- GUID; a track that's gone unlocks it.
+-- GUID; a track that's gone unlocks it. RACK_SEND in place of a GUID: it
+-- follows where the selected track's first send goes.
+local RACK_SEND = "send"
 local rack_lock = { proj = nil, guid = nil, track = nil }
 local function rack_lock_set(guid)
   rack_lock.guid, rack_lock.track = guid, nil
@@ -439,6 +441,13 @@ local function locked_track()
     rack_lock.guid, rack_lock.track = (g ~= "") and g or nil, nil
   end
   if not rack_lock.guid then return nil end
+  if rack_lock.guid == RACK_SEND then
+    local sel = reaper.GetSelectedTrack2(0, 0, true)
+    local dest = sel and reaper.GetTrackNumSends(sel, 0) > 0
+                 and reaper.GetTrackSendInfo_Value(sel, 0, 0, "P_DESTTRACK") or nil
+    if dest and reaper.ValidatePtr2(0, dest, "MediaTrack*") then return dest end
+    return sel   -- no send: the selected track itself
+  end
   local tr = rack_lock.track
   if tr and reaper.ValidatePtr2(0, tr, "MediaTrack*") and reaper.GetTrackGUID(tr) == rack_lock.guid then return tr end
   local master = reaper.GetMasterTrack(0)
@@ -1011,9 +1020,13 @@ end
 -- selected track, or lock to the master or any track of the project.
 local function rack_track_menu(ctx)
   if not ImGui.BeginPopup(ctx, "racktrackmenu") then return end
-  local cur = rack_lock.guid and locked_track() or nil
-  if ImGui.MenuItem(ctx, "Follow selected track", nil, cur == nil) then
+  local by_send = rack_lock.guid == RACK_SEND
+  local cur = rack_lock.guid and not by_send and locked_track() or nil
+  if ImGui.MenuItem(ctx, "Follow selected track", nil, rack_lock.guid == nil) then
     rack_lock_set(nil)
+  end
+  if ImGui.MenuItem(ctx, "Follow its first send", nil, by_send) then
+    rack_lock_set(RACK_SEND)
   end
   ImGui.Separator(ctx)
   local master = reaper.GetMasterTrack(0)
@@ -1075,8 +1088,10 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
     ImGui.SameLine(ctx, 0, 0)
     ImGui.SetCursorScreenPos(ctx, x, (mid_y or (y + th * 0.5)) - C.ICON_SIZE * 0.5)
     local locked = rack_lock.guid ~= nil
+    local by_send = rack_lock.guid == RACK_SEND
     if W.icon_button(ctx, "racklock", locked and "lock" or "unlock", C.ICON_SIZE, locked,
-        locked and "Locked to this track\nClick: follow the selected track again"
+        by_send and "Following the first send\nClick: follow the selected track"
+        or locked and "Locked to this track\nClick: follow the selected track again"
                or "Following the selected track\nClick: lock the rack to this track") then
       rack_lock_set((not locked) and reaper.GetTrackGUID(app.track) or nil)
     end
@@ -1107,7 +1122,10 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
         ImGui.DrawList_AddRect(dl, x - px, y - 2, x + bw + px, y + th + 2, U.with_alpha(acc, 0xb0), 3.0, 0, 1.0)
       end
     end
-    if hov then ImGui.SetTooltip(ctx, locked and "Locked. Click: change" or "Following. Click: lock") end
+    if hov then
+      ImGui.SetTooltip(ctx, rack_lock.guid == RACK_SEND and "First send. Click: change"
+                         or locked and "Locked. Click: change" or "Following. Click: lock")
+    end
   end
   ImGui.DrawList_AddRectFilled(dl, x, y + 1, x + chip_w, y + th - 1, col, 2.0)
   ImGui.DrawList_AddText(dl, x + chip_w + gap, y, C.COL.header_text, name)
