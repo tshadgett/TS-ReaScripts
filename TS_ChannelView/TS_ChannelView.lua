@@ -440,7 +440,7 @@ end
 local function send_dest(tr, i)
   if reaper.BR_GetMediaTrackSendInfo_Track then
     local d = reaper.BR_GetMediaTrackSendInfo_Track(tr, 0, i, 1)
-    if d and reaper.ValidatePtr2(0, d, "MediaTrack*") then return d end
+    if type(d) == "userdata" and reaper.ValidatePtr2(0, d, "MediaTrack*") then return d end
   end
   local v = reaper.GetTrackSendInfo_Value(tr, 0, i, "P_DESTTRACK")
   if type(v) == "userdata" then return reaper.ValidatePtr2(0, v, "MediaTrack*") and v or nil end
@@ -482,7 +482,7 @@ end
 local function current_track()
   if RACK then
     local tr = locked_track()
-    if tr and reaper.ValidatePtr2(0, tr, "MediaTrack*") then return tr end
+    if type(tr) == "userdata" and reaper.ValidatePtr2(0, tr, "MediaTrack*") then return tr end
   end
   return reaper.GetSelectedTrack2(0, 0, true)
 end
