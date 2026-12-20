@@ -250,7 +250,7 @@ if POP.CMP then POP.CMP.attach(ImGui); P.over_panel = POP.CMP.overlay end
 -- every action bar
 DR.load()
 if RACK then
-  DR.host("rack"); P.RACK = true
+  DR.host("rack"); P.RACK, P.IN_RACK = true, true
   -- its panels fold on their own, apart from ChannelView's
   St.COLLAPSED, St.FOLD = "rcollapsed:", "rfold:"
   -- and show plugins' own windows or their controls apart from it too
