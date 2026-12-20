@@ -1008,28 +1008,61 @@ local function fx_bypass_button(ctx, mid_y)
 end
 
 -- The rack's track menu, from its name in the header bar: follow the
--- selected track, or lock to the master or any track of the project.
+-- selected track, or pick one of the project's tracks (the master too).
+-- A track's name or swatch selects it in REAPER, and the rack follows it;
+-- the padlock at the end of its row locks the rack to it.
+local function rack_track_rows()
+  local out = {}
+  local master = reaper.GetMasterTrack(0)
+  out[1] = { track = master, label = "MASTER", col = U.track_colour(master, 0xff) }
+  local gap = true
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local tr = reaper.GetTrack(0, i)
+    local _, nm = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+    nm = U.trim(nm)
+    if nm ~= "" and nm:match("^[%-%_%=%~%.%*%s]+$") then
+      gap = true                                  -- a separator track: a rule
+    else
+      local space = (reaper.GetMediaTrackInfo_Value(tr, "I_SPACER") or 0) > 0.5
+      out[#out + 1] = { track = tr, gap = gap or space, col = U.track_colour(tr, 0xff),
+                        label = ("%d  %s"):format(i + 1, nm ~= "" and nm or ("Track " .. (i + 1))) }
+      gap = false
+    end
+  end
+  return out
+end
+
 local function rack_track_menu(ctx)
   if not ImGui.BeginPopup(ctx, "racktrackmenu") then return end
   local cur = rack_lock.guid and locked_track() or nil
   if ImGui.MenuItem(ctx, "Follow selected track", nil, cur == nil) then
     rack_lock_set(nil)
   end
-  ImGui.Separator(ctx)
-  local master = reaper.GetMasterTrack(0)
-  if ImGui.MenuItem(ctx, "   MASTER##rtm_master", nil, cur == master) then
-    rack_lock_set(reaper.GetTrackGUID(master))
+  local sel = {}
+  for i = 0, reaper.CountSelectedTracks2(0, true) - 1 do
+    sel[reaper.GetSelectedTrack2(0, i, true)] = true
   end
-  do
+  local lock_sz = math.floor(ImGui.GetTextLineHeight(ctx) + 0.5)
+  local row_w = math.max(C.S(180), ImGui.GetContentRegionAvail(ctx)) - lock_sz - C.S(8)
+  local dl = ImGui.GetWindowDrawList(ctx)
+  for i, r in ipairs(rack_track_rows()) do
+    if r.gap or i == 1 then ImGui.Separator(ctx) end
+    local mine = (r.track == cur)
+    if ImGui.Selectable(ctx, "     " .. r.label .. "##rtm" .. i, sel[r.track] == true, 0, row_w, 0) then
+      rack_lock_set(nil)
+      reaper.SetOnlyTrackSelected(r.track)
+      if r.track ~= reaper.GetMasterTrack(0) then reaper.Main_OnCommand(40913, 0) end  -- into view
+    end
     local ix, iy = ImGui.GetItemRectMin(ctx)
     local _, iy2 = ImGui.GetItemRectMax(ctx)
-    ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), ix + 2, iy + 2, ix + 9, iy2 - 2,
-      U.track_colour(master, 0xff) or C.COL.panel_border, 1.5)
+    ImGui.DrawList_AddRectFilled(dl, ix + 2, iy + 2, ix + 9, iy2 - 2, r.col or C.COL.panel_border, 1.5)
+    ImGui.SameLine(ctx, 0, C.S(8))
+    if W.icon_button(ctx, "rtml" .. i, mine and "lock" or "unlock", lock_sz, mine,
+        mine and "Locked" or "Lock to this") then
+      rack_lock_set((not mine) and reaper.GetTrackGUID(r.track) or nil)
+      ImGui.CloseCurrentPopup(ctx)
+    end
   end
-  if reaper.CountTracks(0) > 0 then ImGui.Separator(ctx) end
-  SD.track_menu_items(ctx, nil, cur, "rtm", function(tr)
-    rack_lock_set(reaper.GetTrackGUID(tr))
-  end)
   ImGui.EndPopup(ctx)
 end
 
