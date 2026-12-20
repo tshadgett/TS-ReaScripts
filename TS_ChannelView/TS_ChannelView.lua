@@ -426,9 +426,16 @@ end or nil
 -- The rack locked to one track (the padlock in its header bar): it stays
 -- on that track whatever's selected. Kept with the project, by the track's
 -- GUID; a track that's gone unlocks it. RACK_SEND in place of a GUID: it
--- follows where the selected track's first send goes.
+-- follows where one of the selected track's sends goes, the one the
+-- header's arrows step to (send_i, from 0, kept with the project too).
 local RACK_SEND = "send"
-local rack_lock = { proj = nil, guid = nil, track = nil }
+local rack_lock = { proj = nil, guid = nil, track = nil, send_i = 0, sends = 0 }
+local function rack_send_step(d)
+  local n = rack_lock.sends
+  if n < 1 then return end
+  rack_lock.send_i = (math.min(rack_lock.send_i, n - 1) + d) % n
+  reaper.SetProjExtState(0, C.EXT_SECT, "rack_send_i", tostring(rack_lock.send_i))
+end
 local function rack_lock_set(guid)
   rack_lock.guid, rack_lock.track = guid, nil
   reaper.SetProjExtState(0, C.EXT_SECT, "rack_lock", guid or "")
@@ -460,11 +467,15 @@ local function locked_track()
     rack_lock.proj = proj
     local _, g = reaper.GetProjExtState(0, C.EXT_SECT, "rack_lock")
     rack_lock.guid, rack_lock.track = (g ~= "") and g or nil, nil
+    local _, si = reaper.GetProjExtState(0, C.EXT_SECT, "rack_send_i")
+    rack_lock.send_i = math.max(0, math.floor(tonumber(si) or 0))
   end
   if not rack_lock.guid then return nil end
   if rack_lock.guid == RACK_SEND then
     local sel = reaper.GetSelectedTrack2(0, 0, true)
-    local dest = sel and reaper.GetTrackNumSends(sel, 0) > 0 and send_dest(sel, 0) or nil
+    local n = sel and reaper.GetTrackNumSends(sel, 0) or 0
+    rack_lock.sends = n
+    local dest = n > 0 and send_dest(sel, math.min(rack_lock.send_i, n - 1)) or nil
     return dest or sel   -- no send: the selected track itself
   end
   local tr = rack_lock.track
@@ -1044,7 +1055,7 @@ local function rack_track_menu(ctx)
   if ImGui.MenuItem(ctx, "Follow selected track", nil, rack_lock.guid == nil) then
     rack_lock_set(nil)
   end
-  if ImGui.MenuItem(ctx, "Follow its first send", nil, by_send) then
+  if ImGui.MenuItem(ctx, "Follow its sends", nil, by_send) then
     rack_lock_set(RACK_SEND)
   end
   ImGui.Separator(ctx)
@@ -1085,6 +1096,14 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
   name = U.truncate(name, 34)
   local col = U.track_colour(app.track, 0xff) or 0x555a66ff
   local sub = ("%d plugin%s"):format(#app.chain, #app.chain == 1 and "" or "s")
+  -- the rack following sends: which one, and arrows either side to step
+  local by_send = RACK and rack_lock.guid == RACK_SEND
+  local arrow_w = 0
+  if by_send then
+    local n = rack_lock.sends
+    sub = n > 0 and ("send %d/%d"):format(math.min(rack_lock.send_i, n - 1) + 1, n) or "no sends"
+    if n > 1 then arrow_w = C.ICON_SIZE + C.S(4) end
+  end
 
   local chip_w, gap = 9, 7
   -- the rack's padlock, in front: locked to this track, or following the
@@ -1092,7 +1111,7 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
   local lock_w = RACK and (C.ICON_SIZE + C.S(6)) or 0
   local nw, th = ImGui.CalcTextSize(ctx, name)
   local sw     = ImGui.CalcTextSize(ctx, sub)
-  local total  = lock_w + chip_w + gap + nw + gap + sw
+  local total  = lock_w + arrow_w + chip_w + gap + nw + gap + sw + arrow_w
 
   local wx = ImGui.GetWindowPos(ctx)
   local ww = ImGui.GetWindowSize(ctx)
@@ -1109,7 +1128,7 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
     local locked = rack_lock.guid ~= nil
     local by_send = rack_lock.guid == RACK_SEND
     if W.icon_button(ctx, "racklock", locked and "lock" or "unlock", C.ICON_SIZE, locked,
-        by_send and "Following the first send\nClick: follow the selected track"
+        by_send and "Following its sends\nClick: follow the selected track"
         or locked and "Locked to this track\nClick: follow the selected track again"
                or "Following the selected track\nClick: lock the rack to this track") then
       rack_lock_set((not locked) and reaper.GetTrackGUID(app.track) or nil)
@@ -1118,12 +1137,22 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
   end
   if RACK then rack_track_menu(ctx) end
   if not fits then return end
+  if arrow_w > 0 then
+    local ay = (mid_y or (y + th * 0.5)) - C.ICON_SIZE * 0.5
+    ImGui.SameLine(ctx, 0, 0)
+    ImGui.SetCursorScreenPos(ctx, x, ay)
+    if W.icon_button(ctx, "racksendprev", "prev", C.ICON_SIZE, false, "Previous send") then rack_send_step(-1) end
+    ImGui.SameLine(ctx, 0, 0)
+    ImGui.SetCursorScreenPos(ctx, x + total - lock_w - arrow_w + C.S(4), ay)
+    if W.icon_button(ctx, "racksendnext", "next", C.ICON_SIZE, false, "Next send") then rack_send_step(1) end
+    x = x + arrow_w
+  end
 
   local dl = ImGui.GetWindowDrawList(ctx)
   -- the rack: the name is a button for the track menu, and wears the
   -- accent while locked
   if RACK then
-    local bw = total - lock_w
+    local bw = total - lock_w - arrow_w * 2
     local px = C.S(5)
     ImGui.SameLine(ctx, 0, 0)
     ImGui.SetCursorScreenPos(ctx, x - px, y - 2)
@@ -1142,7 +1171,7 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
       end
     end
     if hov then
-      ImGui.SetTooltip(ctx, rack_lock.guid == RACK_SEND and "First send. Click: change"
+      ImGui.SetTooltip(ctx, rack_lock.guid == RACK_SEND and "Sends. Click: change"
                          or locked and "Locked. Click: change" or "Following. Click: lock")
     end
   end
