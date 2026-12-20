@@ -1,9 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.14.4
+-- @version 4.14.5
 -- @changelog
---  Pro: with Send all keys to the plugin, Space goes to a floated plugin,
---  not to play. See the CHANGELOG.
+--  Pro: pick the second accent and the warning colour (Options > Colour).
+--  See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
