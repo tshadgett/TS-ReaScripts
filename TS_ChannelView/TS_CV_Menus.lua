@@ -2335,7 +2335,7 @@ local function panel_menu()
       local l, k = env.materialise(fx)
       l.own_gui = (not def) or nil
       M.set(k, l); M.save()
-      St.set_own_gui(fx.guid, not def, not def)   -- this one follows
+      St.set_own_gui(fx.guid, not def, P.PW.default(l))   -- this one follows
     end
     if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Every instance of this plugin, unless one says otherwise.") end
     -- typing into it: every key to the plugin (TS_FXFrame 1.2.8)

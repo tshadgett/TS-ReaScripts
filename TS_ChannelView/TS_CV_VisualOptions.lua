@@ -1348,6 +1348,14 @@ local function page_extra(ctx, tab, page)
   if stk then
     section(ctx, "Arrangement", true)
     if not ED.PRO then ImGui.BeginDisabled(ctx, true) end
+    -- a plugin's own window in its panel, unless it or its layout says
+    -- otherwise (TS_CV_PluginWindow reads it)
+    local gk = ({ cv = "own_gui_def", tcp = "tcp_own_gui_def", rack = "rack_own_gui_def" })[tab]
+    row(ctx, "Plugin's own GUI")
+    local gv = reaper.GetExtState(C.EXT_SECT, gk)
+    local gp = ST.seg(ctx, "##vo_owngui", { { "Off", "" }, { "Unmapped", "auto" }, { "All", "all" } }, gv)
+    if gp then reaper.SetExtState(C.EXT_SECT, gk, gp, true) end
+    tip(ctx, "Open plugins in their own GUI by default.\nUnmapped: plugins without a layout of their own.")
     row(ctx, "Panels")
     local on = reaper.GetExtState(C.EXT_SECT, stk) == "1"
     local rack = tab == "rack"

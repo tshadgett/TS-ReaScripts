@@ -1,5 +1,26 @@
 # ChannelView — changelog
 
+## 4.15.0 — the rack's track menu, sends mode, own GUI by default
+
+### ChannelView Pro
+
+- **Rack: the track menu.** Click the track's name in the rack's header
+  bar: *Follow selected track*, *Its sends*, or the master or any track
+  of the project to lock the rack to it. Locked, the name sits on an
+  accent outline and the padlock stays lit.
+- **Rack: its sends.** A tab across the top for each send of the selected
+  track, in the colour and name of the track it goes to; click one to show
+  that track's plugins. The header says which ("send 2/4"); a muted send's
+  tab is dimmed.
+- **Plugin's own GUI by default.** Options ▸ Panels: *Off*, *Unmapped*
+  (plugins without a layout of their own) or *All*, for ChannelView, the
+  rack and the TCP window each. A plugin or a panel that says otherwise
+  still does.
+- **A fixed-size plugin's own window** is brought in to fit the plugin, so
+  its panel has no empty space round it; in the rack it's centred in the
+  column. In the rack a plugin's own window resizes from the panel's
+  bottom edge, beside others on a shelf too.
+
 ## 4.14.5 — pick the second accent and the warning colour
 
 ### ChannelView Pro

@@ -4691,6 +4691,9 @@ local fold_req = false   -- the panel being drawn has its controls folded away
 -- panel as just its header strip.
 P.FILL_W = nil
 P.RACK = false
+-- drawing in the rack's window, a plugin on a shelf included (P.RACK is
+-- off for those): a plugin's own window resizes from its bottom edge
+P.IN_RACK = false
 
 -- In the rack every panel is exactly the column's width, and its height is
 -- what that width leaves it. A grid layout is as tall as it is, flowing
@@ -5471,7 +5474,7 @@ draw_panel = function(ctx, track, fx, layout, key, avail_h, index, is_drag_sourc
       size_grip(ctx, dl, fx, own, key, x, y, ww, wh, canvas, is_eq, is_rc, io, is_trim, track, gridp)
     end
     -- (its own window: its edge resizes the plugin)
-    if pw_on then P.PW.grip(ctx, dl, fx, x, y, ww, wh, P.RACK, P.head_h()) end
+    if pw_on then P.PW.grip(ctx, dl, fx, x, y, ww, wh, P.RACK or P.IN_RACK, P.head_h()) end
     local folded_here = fold_req
     if folded_here then fold_tab(ctx, dl, fx, x, y, ww, wh) end
     -- anything another module draws over the panel, on its own draw list

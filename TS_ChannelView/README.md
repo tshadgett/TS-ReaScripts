@@ -98,6 +98,15 @@ one it's locked to, whatever
 you select (kept with the project; click it again to follow the
 selection).
 
+- **Click the track's name** in the header bar for the track menu:
+  *Follow selected track*, *Its sends*, or any track of the project (the
+  master too) to lock the rack to it. Locked, the name sits on an accent
+  outline and the padlock is lit.
+- **Its sends:** a tab across the top for each send of the selected track,
+  in the colour and name of the track it goes to; click one to show that
+  track's plugins (the header says which, "send 2/4"). A track with no
+  sends shows itself.
+
 - Every plugin is the column's width. A grid layout (see *Grid layouts*)
   is as tall as its grid; in a column narrower than it, its sections wrap
   onto new lines whole, and one wider than the column runs across then
@@ -185,6 +194,13 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
   its panels* makes it that plugin's way everywhere, unless an instance
   says otherwise. How you last left a plugin is how its next new instance
   starts.
+- **By default:** Options ▸ Panels ▸ *Plugin's own GUI* — *Off*,
+  *Unmapped* (plugins without a layout of their own; ReaEQ, ReaComp, the
+  Trimmer and the Rea plugins with canvases keep their panels) or *All*.
+  ChannelView, the rack and the TCP window each have their own.
+- **A plugin of a fixed size** has its window brought in to fit it, so its
+  panel has no empty space round it (needs js_ReaScriptAPI); in the rack it
+  sits in the middle of the column.
 - **Its size.** On opening, a plugin that can resize fills the panel (the
   row's height; in the rack, the column's width). Drag the panel's right
   edge (in the rack, its bottom edge) to resize it; that size is kept for

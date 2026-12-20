@@ -250,7 +250,7 @@ if POP.CMP then POP.CMP.attach(ImGui); P.over_panel = POP.CMP.overlay end
 -- every action bar
 DR.load()
 if RACK then
-  DR.host("rack"); P.RACK = true
+  DR.host("rack"); P.RACK, P.IN_RACK = true, true
   -- its panels fold on their own, apart from ChannelView's
   St.COLLAPSED, St.FOLD = "rcollapsed:", "rfold:"
   -- and show plugins' own windows or their controls apart from it too
@@ -425,20 +425,59 @@ end or nil
 
 -- The rack locked to one track (the padlock in its header bar): it stays
 -- on that track whatever's selected. Kept with the project, by the track's
--- GUID; a track that's gone unlocks it.
-local rack_lock = { proj = nil, guid = nil, track = nil }
+-- GUID; a track that's gone unlocks it. RACK_SEND in place of a GUID: it
+-- follows where one of the selected track's sends goes, the one the
+-- header's arrows step to (send_i, from 0, kept with the project too).
+local RACK_SEND = "send"
+local rack_lock = { proj = nil, guid = nil, track = nil, send_i = 0, sends = 0 }
+local function rack_send_step(d)
+  local n = rack_lock.sends
+  if n < 1 then return end
+  rack_lock.send_i = (math.min(rack_lock.send_i, n - 1) + d) % n
+  reaper.SetProjExtState(0, C.EXT_SECT, "rack_send_i", tostring(rack_lock.send_i))
+end
 local function rack_lock_set(guid)
   rack_lock.guid, rack_lock.track = guid, nil
   reaper.SetProjExtState(0, C.EXT_SECT, "rack_lock", guid or "")
 end
+-- Where a track's send `i` goes, as a track. GetTrackSendInfo_Value
+-- gives P_DESTTRACK as a number (the pointer's address), which the track
+-- functions won't take: SWS gives the track itself, else it's found among
+-- the project's tracks by that address.
+local function send_dest(tr, i)
+  if reaper.BR_GetMediaTrackSendInfo_Track then
+    local d = reaper.BR_GetMediaTrackSendInfo_Track(tr, 0, i, 1)
+    if type(d) == "userdata" and reaper.ValidatePtr2(0, d, "MediaTrack*") then return d end
+  end
+  local v = reaper.GetTrackSendInfo_Value(tr, 0, i, "P_DESTTRACK")
+  if type(v) == "userdata" then return reaper.ValidatePtr2(0, v, "MediaTrack*") and v or nil end
+  if type(v) ~= "number" or v == 0 then return nil end
+  local want = ("%x"):format(math.floor(v))
+  for k = 0, reaper.CountTracks(0) - 1 do
+    local t = reaper.GetTrack(0, k)
+    local a = tostring(t):match("0x0*(%x+)") or tostring(t):match("(%x+)$")
+    if a and a:lower():gsub("^0+", "") == want then return t end
+  end
+  return nil
+end
+
 local function locked_track()
   local proj = reaper.EnumProjects(-1)
   if proj ~= rack_lock.proj then
     rack_lock.proj = proj
     local _, g = reaper.GetProjExtState(0, C.EXT_SECT, "rack_lock")
     rack_lock.guid, rack_lock.track = (g ~= "") and g or nil, nil
+    local _, si = reaper.GetProjExtState(0, C.EXT_SECT, "rack_send_i")
+    rack_lock.send_i = math.max(0, math.floor(tonumber(si) or 0))
   end
   if not rack_lock.guid then return nil end
+  if rack_lock.guid == RACK_SEND then
+    local sel = reaper.GetSelectedTrack2(0, 0, true)
+    local n = sel and reaper.GetTrackNumSends(sel, 0) or 0
+    rack_lock.sends = n
+    local dest = n > 0 and send_dest(sel, math.min(rack_lock.send_i, n - 1)) or nil
+    return dest or sel   -- no send: the selected track itself
+  end
   local tr = rack_lock.track
   if tr and reaper.ValidatePtr2(0, tr, "MediaTrack*") and reaper.GetTrackGUID(tr) == rack_lock.guid then return tr end
   local master = reaper.GetMasterTrack(0)
@@ -454,7 +493,7 @@ end
 local function current_track()
   if RACK then
     local tr = locked_track()
-    if tr then return tr end
+    if type(tr) == "userdata" and reaper.ValidatePtr2(0, tr, "MediaTrack*") then return tr end
   end
   return reaper.GetSelectedTrack2(0, 0, true)
 end
@@ -1007,6 +1046,89 @@ local function fx_bypass_button(ctx, mid_y)
   ImGui.Dummy(ctx, tw, th)
 end
 
+-- The rack's track menu, from its name in the header bar: follow the
+-- selected track, or lock to the master or any track of the project.
+local function rack_track_menu(ctx)
+  if not ImGui.BeginPopup(ctx, "racktrackmenu") then return end
+  local by_send = rack_lock.guid == RACK_SEND
+  local cur = rack_lock.guid and not by_send and locked_track() or nil
+  if ImGui.MenuItem(ctx, "Follow selected track", nil, rack_lock.guid == nil) then
+    rack_lock_set(nil)
+  end
+  if ImGui.MenuItem(ctx, "Its sends", nil, by_send) then
+    rack_lock_set(RACK_SEND)
+  end
+  ImGui.Separator(ctx)
+  local master = reaper.GetMasterTrack(0)
+  if ImGui.MenuItem(ctx, "   MASTER##rtm_master", nil, cur == master) then
+    rack_lock_set(reaper.GetTrackGUID(master))
+  end
+  do
+    local ix, iy = ImGui.GetItemRectMin(ctx)
+    local _, iy2 = ImGui.GetItemRectMax(ctx)
+    ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), ix + 2, iy + 2, ix + 9, iy2 - 2,
+      U.track_colour(master, 0xff) or C.COL.panel_border, 1.5)
+  end
+  if reaper.CountTracks(0) > 0 then ImGui.Separator(ctx) end
+  SD.track_menu_items(ctx, nil, cur, "rtm", function(tr)
+    rack_lock_set(reaper.GetTrackGUID(tr))
+  end)
+  ImGui.EndPopup(ctx)
+end
+
+-- The rack following sends: a tab for each of the selected track's
+-- sends, across the top of the column (wrapping), the one it shows lit.
+-- At the cursor, `w` wide; returns the height it took.
+local function rack_send_tabs(w)
+  if rack_lock.guid ~= RACK_SEND then return 0 end
+  local sel = reaper.GetSelectedTrack2(0, 0, true)
+  local n = sel and reaper.GetTrackNumSends(sel, 0) or 0
+  if n < 1 then return 0 end
+  local x0, y0 = ImGui.GetCursorScreenPos(ctx)
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local th = ImGui.GetTextLineHeight(ctx)
+  local tab_h, pad, gap, chip = th + C.S(8), C.S(8), C.S(4), 7
+  local x, y = x0, y0
+  local cur = math.min(rack_lock.send_i, n - 1)
+  for i = 0, n - 1 do
+    local d = send_dest(sel, i)
+    local label
+    if d then
+      local _, nm = reaper.GetSetMediaTrackInfo_String(d, "P_NAME", "", false)
+      nm = U.trim(nm)
+      local num = math.floor(reaper.GetMediaTrackInfo_Value(d, "IP_TRACKNUMBER") or 0)
+      label = U.truncate(nm ~= "" and nm or ("Track " .. num), 20)
+    else
+      label = "?"
+    end
+    local tw = ImGui.CalcTextSize(ctx, label)
+    local bw = pad + chip + C.S(6) + tw + pad
+    if x > x0 and x + bw > x0 + w then x, y = x0, y + tab_h + gap end
+    ImGui.SetCursorScreenPos(ctx, x, y)
+    if ImGui.InvisibleButton(ctx, "racksendtab" .. i, bw, tab_h) and i ~= cur then
+      rack_lock.send_i = i
+      reaper.SetProjExtState(0, C.EXT_SECT, "rack_send_i", tostring(i))
+    end
+    local hov = ImGui.IsItemHovered(ctx)
+    local on = (i == cur)
+    local muted = (reaper.GetTrackSendInfo_Value(sel, 0, i, "B_MUTE") or 0) > 0.5
+    local acc = C.COL.accent or 0x4a90d9ff
+    local bg = on and U.with_alpha(acc, 0x50) or (hov and U.with_alpha(C.COL.header_dim, 0x30) or U.with_alpha(C.COL.header_dim, 0x18))
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + bw, y + tab_h, bg, 3.0)
+    if on then ImGui.DrawList_AddRect(dl, x, y, x + bw, y + tab_h, U.with_alpha(acc, 0xb0), 3.0, 0, 1.0) end
+    local cy = y + (tab_h - th) * 0.5
+    ImGui.DrawList_AddRectFilled(dl, x + pad, cy + 1, x + pad + chip, cy + th - 1,
+      (d and U.track_colour(d, 0xff)) or C.COL.panel_border, 2.0)
+    ImGui.DrawList_AddText(dl, x + pad + chip + C.S(6), cy,
+      (on and not muted) and C.COL.header_text or C.COL.header_dim, label)
+    if hov and muted then ImGui.SetTooltip(ctx, "Muted send") end
+    x = x + bw + gap
+  end
+  local used = (y + tab_h + gap) - y0
+  ImGui.SetCursorScreenPos(ctx, x0, y0 + used)
+  return used
+end
+
 -- The track name sits in the middle of the header bar with its colour as
 -- a chip beside it. Centred on the WINDOW rather than on whatever the
 -- menus left over, so it doesn't shuffle sideways as menu labels change;
@@ -1027,6 +1149,13 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
   name = U.truncate(name, 34)
   local col = U.track_colour(app.track, 0xff) or 0x555a66ff
   local sub = ("%d plugin%s"):format(#app.chain, #app.chain == 1 and "" or "s")
+  -- the rack following sends: which one, and arrows either side to step
+  local by_send = RACK and rack_lock.guid == RACK_SEND
+  local arrow_w = 0
+  if by_send then
+    local n = rack_lock.sends
+    sub = n > 0 and ("send %d/%d"):format(math.min(rack_lock.send_i, n - 1) + 1, n) or "no sends"
+  end
 
   local chip_w, gap = 9, 7
   -- the rack's padlock, in front: locked to this track, or following the
@@ -1034,7 +1163,7 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
   local lock_w = RACK and (C.ICON_SIZE + C.S(6)) or 0
   local nw, th = ImGui.CalcTextSize(ctx, name)
   local sw     = ImGui.CalcTextSize(ctx, sub)
-  local total  = lock_w + chip_w + gap + nw + gap + sw
+  local total  = lock_w + arrow_w + chip_w + gap + nw + gap + sw + arrow_w
 
   local wx = ImGui.GetWindowPos(ctx)
   local ww = ImGui.GetWindowSize(ctx)
@@ -1049,16 +1178,55 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
     ImGui.SameLine(ctx, 0, 0)
     ImGui.SetCursorScreenPos(ctx, x, (mid_y or (y + th * 0.5)) - C.ICON_SIZE * 0.5)
     local locked = rack_lock.guid ~= nil
+    local by_send = rack_lock.guid == RACK_SEND
     if W.icon_button(ctx, "racklock", locked and "lock" or "unlock", C.ICON_SIZE, locked,
-        locked and "Locked to this track\nClick: follow the selected track again"
+        by_send and "Following its sends\nClick: follow the selected track"
+        or locked and "Locked to this track\nClick: follow the selected track again"
                or "Following the selected track\nClick: lock the rack to this track") then
       rack_lock_set((not locked) and reaper.GetTrackGUID(app.track) or nil)
     end
     x = x + lock_w
   end
+  if RACK then rack_track_menu(ctx) end
   if not fits then return end
+  if arrow_w > 0 then
+    local ay = (mid_y or (y + th * 0.5)) - C.ICON_SIZE * 0.5
+    ImGui.SameLine(ctx, 0, 0)
+    ImGui.SetCursorScreenPos(ctx, x, ay)
+    if W.icon_button(ctx, "racksendprev", "prev", C.ICON_SIZE, false, "Previous send") then rack_send_step(-1) end
+    ImGui.SameLine(ctx, 0, 0)
+    ImGui.SetCursorScreenPos(ctx, x + total - lock_w - arrow_w + C.S(4), ay)
+    if W.icon_button(ctx, "racksendnext", "next", C.ICON_SIZE, false, "Next send") then rack_send_step(1) end
+    x = x + arrow_w
+  end
 
   local dl = ImGui.GetWindowDrawList(ctx)
+  -- the rack: the name is a button for the track menu, and wears the
+  -- accent while locked
+  if RACK then
+    local bw = total - lock_w - arrow_w * 2
+    local px = C.S(5)
+    ImGui.SameLine(ctx, 0, 0)
+    ImGui.SetCursorScreenPos(ctx, x - px, y - 2)
+    if ImGui.InvisibleButton(ctx, "racktitle", bw + px * 2, th + 4) then
+      ImGui.OpenPopup(ctx, "racktrackmenu")
+    end
+    local hov = ImGui.IsItemHovered(ctx)
+    local locked = rack_lock.guid ~= nil
+    if locked or hov then
+      local acc = C.COL.accent or 0x4a90d9ff
+      local fill = locked and U.with_alpha(acc, hov and 0x40 or 0x28)
+                          or U.with_alpha(C.COL.header_dim, 0x30)
+      ImGui.DrawList_AddRectFilled(dl, x - px, y - 2, x + bw + px, y + th + 2, fill, 3.0)
+      if locked then
+        ImGui.DrawList_AddRect(dl, x - px, y - 2, x + bw + px, y + th + 2, U.with_alpha(acc, 0xb0), 3.0, 0, 1.0)
+      end
+    end
+    if hov then
+      ImGui.SetTooltip(ctx, rack_lock.guid == RACK_SEND and "Sends. Click: change"
+                         or locked and "Locked. Click: change" or "Following. Click: lock")
+    end
+  end
   ImGui.DrawList_AddRectFilled(dl, x, y + 1, x + chip_w, y + th - 1, col, 2.0)
   ImGui.DrawList_AddText(dl, x + chip_w + gap, y, C.COL.header_text, name)
   ImGui.DrawList_AddText(dl, x + chip_w + gap + nw + gap, y,
@@ -3165,6 +3333,14 @@ local function frame()
     if RACK then
       local col_h = avail_h - bot_take
       side_drawers(col_h)
+      do
+        local tx, ty = ImGui.GetCursorScreenPos(ctx)
+        local used = rack_send_tabs(full_w)
+        if used > 0 then
+          col_h = col_h - used
+          ImGui.SetCursorScreenPos(ctx, tx, ty + used)
+        end
+      end
       rack_column(full_w, col_h)
       bottom_drawers()
     elseif C.MIXER_VIEW then
