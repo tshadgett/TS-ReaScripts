@@ -433,6 +433,27 @@ local function rack_lock_set(guid)
   rack_lock.guid, rack_lock.track = guid, nil
   reaper.SetProjExtState(0, C.EXT_SECT, "rack_lock", guid or "")
 end
+-- Where a track's send `i` goes, as a track. GetTrackSendInfo_Value
+-- gives P_DESTTRACK as a number (the pointer's address), which the track
+-- functions won't take: SWS gives the track itself, else it's found among
+-- the project's tracks by that address.
+local function send_dest(tr, i)
+  if reaper.BR_GetMediaTrackSendInfo_Track then
+    local d = reaper.BR_GetMediaTrackSendInfo_Track(tr, 0, i, 1)
+    if d and reaper.ValidatePtr2(0, d, "MediaTrack*") then return d end
+  end
+  local v = reaper.GetTrackSendInfo_Value(tr, 0, i, "P_DESTTRACK")
+  if type(v) == "userdata" then return reaper.ValidatePtr2(0, v, "MediaTrack*") and v or nil end
+  if type(v) ~= "number" or v == 0 then return nil end
+  local want = ("%x"):format(math.floor(v))
+  for k = 0, reaper.CountTracks(0) - 1 do
+    local t = reaper.GetTrack(0, k)
+    local a = tostring(t):match("0x0*(%x+)") or tostring(t):match("(%x+)$")
+    if a and a:lower():gsub("^0+", "") == want then return t end
+  end
+  return nil
+end
+
 local function locked_track()
   local proj = reaper.EnumProjects(-1)
   if proj ~= rack_lock.proj then
@@ -443,10 +464,8 @@ local function locked_track()
   if not rack_lock.guid then return nil end
   if rack_lock.guid == RACK_SEND then
     local sel = reaper.GetSelectedTrack2(0, 0, true)
-    local dest = sel and reaper.GetTrackNumSends(sel, 0) > 0
-                 and reaper.GetTrackSendInfo_Value(sel, 0, 0, "P_DESTTRACK") or nil
-    if dest and reaper.ValidatePtr2(0, dest, "MediaTrack*") then return dest end
-    return sel   -- no send: the selected track itself
+    local dest = sel and reaper.GetTrackNumSends(sel, 0) > 0 and send_dest(sel, 0) or nil
+    return dest or sel   -- no send: the selected track itself
   end
   local tr = rack_lock.track
   if tr and reaper.ValidatePtr2(0, tr, "MediaTrack*") and reaper.GetTrackGUID(tr) == rack_lock.guid then return tr end
@@ -463,7 +482,7 @@ end
 local function current_track()
   if RACK then
     local tr = locked_track()
-    if tr then return tr end
+    if tr and reaper.ValidatePtr2(0, tr, "MediaTrack*") then return tr end
   end
   return reaper.GetSelectedTrack2(0, 0, true)
 end
