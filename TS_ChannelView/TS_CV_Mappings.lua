@@ -3569,6 +3569,10 @@ function M.get_or_default(key, track, addr, cache_id)
     if RB.DEFAULT_CANVAS[kind or ""] then d = RB.default_canvas(track, addr, cache_id, kind, d) end
     d = M.known_default(key, track, addr, d)
     d = M.known_ranges(key, d)
+    -- made up, not a layout of yours (never saved): a plugin that's
+    -- "unmapped", unless ChannelView draws it a panel of its own
+    if not (kind or cguid or RB.own_eq(key) or RB.own_comp(key) or key == "TS_CV_Trimmer"
+            or (key or ""):find("Trimmer", 1, true)) then d.is_auto = true end
     def_cache[id] = d
   end
   return RB.ensure(track, addr, cache_id, key, d), true
@@ -4133,6 +4137,7 @@ function M.display_name(key, param, slot_label, plugin_name, live)
 end
 
 function M.set(key, layout)
+  layout.is_auto = nil
   -- a form (M.form_of): saved as that form of the layout
   if M.is_form(layout) then layout = form_into(M.get(key) or layout._form_of, layout) end
   def_cache = {}
