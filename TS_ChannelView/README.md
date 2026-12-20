@@ -197,7 +197,8 @@ popped-out panel, the rack and the TCP window's open row. Needs the **TS_FXFrame
   as in REAPER's own window. A plugin whose typing REAPER's shortcuts
   take: right-click ▸ *Its own window* ▸ **Send all keys to the plugin**
   (for that plugin, every instance), and keys go to it while it has the
-  keyboard focus.
+  keyboard focus, Space included. Floated, it's the same: ChannelView turns
+  on REAPER's own *Send all keyboard input to plug-in* for it.
 - **Float** opens the plugin in REAPER's own floating window, where
   typing into it and undo are REAPER's own; every panel showing it shows
   its controls meanwhile. Close that window, or Float again, or the

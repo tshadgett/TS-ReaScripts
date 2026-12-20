@@ -2341,9 +2341,13 @@ local function panel_menu()
     -- typing into it: every key to the plugin (TS_FXFrame 1.2.8)
     local keys = P.PW.keys_to_plugin and P.PW.keys_to_plugin(app.track, fx)
     if keys ~= nil then
-      if ImGui.MenuItem(ctx, "Send all keys to the plugin", nil, keys) then P.PW.set_keys_to_plugin(app.track, fx, not keys) end
+      if ImGui.MenuItem(ctx, "Send all keys to the plugin", nil, keys) then
+        P.PW.set_keys_to_plugin(app.track, fx, not keys)
+        -- REAPER's own window (Float) has its own switch: this one follows
+        T.set_all_keys(app.track, fx.addr, not keys)
+      end
       if ImGui.IsItemHovered(ctx) then
-        ImGui.SetTooltip(ctx, "While it has the keyboard focus, keys go to it,\nnot to REAPER's shortcuts. Every instance of this plugin.")
+        ImGui.SetTooltip(ctx, "While it has the keyboard focus, keys go to it,\nnot to REAPER's shortcuts (Space too), in its panel\nand floated. Every instance of this plugin.")
       end
     end
     -- a part of its window in the panel instead of the whole (Pro)

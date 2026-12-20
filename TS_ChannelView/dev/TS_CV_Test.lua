@@ -15724,5 +15724,40 @@ do
         "000 460 " .. (r[1].w + 6))
 end
 
+-- REAPER's "Send all keyboard input to plug-in": the WAK line's first
+-- number (TS_CV_FXTree chunk_with_all_keys, set_all_keys)
+do
+  local FT = require("TS_CV_FXTree")
+  local G1, G2, GC = "{AAAA-1}", "{BBBB-2}", "{CCCC-3}"
+  local ck = table.concat({
+    "<TRACK", "  <FXCHAIN", "    BYPASS 0 0 0", "    <VST \"VST3: A\" a.vst3 0 \"\" 1{X}", "    >",
+    "    FXID " .. G1, "    <PARMENV 1 0 1 0.5", "      PT 0 1 0", "    >", "    WAK 0 0",
+    "    BYPASS 0 0 0", "    <CONTAINER Container \"\"", "      BYPASS 0 0 0", "      <CLAP \"CLAP: B\" b", "      >",
+    "      FXID " .. G2, "      WAK 0 1", "    >", "    FXID " .. GC, "    WAK 1 0", "  >", ">" }, "\n")
+  local function wak(c, g)
+    local seen = false
+    for l in (c .. "\n"):gmatch("(.-)\n") do
+      if seen and l:match("^%s*WAK") then return l:match("^%s*(.-)%s*$") end
+      if l:match("FXID%s+(%S+)") == g then seen = true end
+    end
+  end
+  local c1 = FT.chunk_with_all_keys(ck, G1, true)
+  check("all keys: on past its envelopes", wak(c1, G1), "WAK 1 0")
+  check("all keys: the next plugin untouched", wak(c1, G2), "WAK 0 1")
+  check("all keys: in a container, embed kept", wak(FT.chunk_with_all_keys(ck, G2, true), G2), "WAK 1 1")
+  check("all keys: already so, nothing to write", FT.chunk_with_all_keys(ck, GC, true), nil)
+  check("all keys: off", wak(FT.chunk_with_all_keys(ck, GC, false), GC), "WAK 0 0")
+  check("all keys: unknown plugin", FT.chunk_with_all_keys(ck, "{nope}", true), nil)
+  local saved, cur, writes = {}, ck, 0
+  for _, k in ipairs({ "TrackFX_GetFXGUID", "GetTrackStateChunk", "SetTrackStateChunk", "PreventUIRefresh" }) do saved[k] = reaper[k] end
+  reaper.TrackFX_GetFXGUID = function() return G1 end
+  reaper.GetTrackStateChunk = function() return true, cur end
+  reaper.SetTrackStateChunk = function(_, c) cur = c; writes = writes + 1; return true end
+  reaper.PreventUIRefresh = function() end
+  FT.set_all_keys({}, 0, true); FT.set_all_keys({}, 0, true)
+  check("all keys: written once", writes .. " " .. wak(cur, G1), "1 WAK 1 0")
+  for k, f in pairs(saved) do reaper[k] = f end
+end
+
 print(fails == 0 and "\nALL PASS" or ("\n" .. fails .. " FAILURES"))
 os.exit(fails == 0 and 0 or 1)

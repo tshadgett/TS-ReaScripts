@@ -828,6 +828,49 @@ function T.toggle_float(track, addr)
   end
 end
 
+-- REAPER's own "Send all keyboard input to plug-in" (its FX window's
+-- menu) is the first number of the plugin's WAK line in the track chunk:
+-- off, REAPER's shortcuts (Space: play) take the keys a plugin doesn't
+-- claim, even in REAPER's own window. Pure: the chunk with that number
+-- set for the plugin whose FXID is `guid`; nil when it's already so or
+-- not found. The WAK line follows the FXID line (PARMENV blocks between).
+function T.chunk_with_all_keys(chunk, guid, on)
+  if not guid or guid == "" then return nil end
+  local want = on and "1" or "0"
+  local lines, seen = {}, false
+  for l in (chunk .. "\n"):gmatch("(.-)\r?\n") do lines[#lines + 1] = l end
+  for i, l in ipairs(lines) do
+    if not seen then
+      seen = l:match("^%s*FXID%s+(%S+)") == guid
+    else
+      local head, n, rest = l:match("^(%s*WAK%s+)(%d+)(.*)$")
+      if head then
+        if n == want then return nil end
+        lines[i] = head .. want .. rest
+        return table.concat(lines, "\n")
+      end
+      if l:match("^%s*FXID%s") or l:match("^%s*BYPASS%s") then return nil end
+    end
+  end
+  return nil
+end
+
+-- Set it for one plugin (saved with the project, per instance). Only
+-- writes the chunk when it changes, so each instance costs one write.
+-- Call it before REAPER's window opens (TrackFX_Show 3).
+function T.set_all_keys(track, addr, on)
+  local guid = reaper.TrackFX_GetFXGUID(track, addr)
+  if not guid then return false end
+  local ok, chunk = reaper.GetTrackStateChunk(track, "", false)
+  if not ok then return false end
+  local nc = T.chunk_with_all_keys(chunk, guid, on)
+  if not nc then return true end
+  reaper.PreventUIRefresh(1)
+  local set = reaper.SetTrackStateChunk(track, nc, false)
+  reaper.PreventUIRefresh(-1)
+  return set
+end
+
 function T.get_enabled(track, addr)
   local pok, on = pcall(reaper.TrackFX_GetEnabled, track, addr)
   if pok then return on end

@@ -1,5 +1,16 @@
 # ChannelView — changelog
 
+## 4.14.4 — Space in a floated plugin
+
+### ChannelView Pro
+
+- **Send all keys to the plugin** now covers the plugin floated in
+  REAPER's own window too: ChannelView turns on that window's *Send all
+  keyboard input to plug-in*, so Space types into the plugin instead of
+  starting playback. Turning the setting on or off in the menu changes
+  REAPER's switch for that instance, and Float sets it for any other
+  instance of the plugin as its window opens.
+
 ## 4.14.3 — Stacks, centred
 
 ### ChannelView Pro

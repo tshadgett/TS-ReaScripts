@@ -1691,6 +1691,18 @@ picker uses an optgroup per group.
 - is_floating: a frame in its own window (state 2, 3, from before), else
   nil: REAPER's own (T.native_floating).
 
+## Space in REAPER's own window (4.14.4)
+
+- REAPER's floating FX window gives a plugin only the keys it claims;
+  the rest (Space: play) go to REAPER's shortcuts unless the instance's
+  "Send all keyboard input to plug-in" is on: the first number of its
+  WAK line in the track chunk (the second is the TCP/MCP embed).
+- T.set_all_keys(track, addr, on) (TS_CV_FXTree; pure part
+  T.chunk_with_all_keys) writes it, only when it changes. The menu's
+  *Send all keys to the plugin* sets it for the instance clicked; Pro's
+  Float (TS_CV_PluginWindow) sets it before TrackFX_Show 3 for any
+  instance of a plugin with keys_to_plugin.
+
 ## Upkeep, by one window (TS_CV_Upkeep)
 
 What ChannelView's rescan used to keep right on its own track now runs from

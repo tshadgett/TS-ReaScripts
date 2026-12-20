@@ -1,9 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.14.3
+-- @version 4.14.4
 -- @changelog
---  Pro: Stacks follow Panel alignment: Centred in ChannelView. See the
---  CHANGELOG.
+--  Pro: with Send all keys to the plugin, Space goes to a floated plugin,
+--  not to play. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
