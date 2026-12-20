@@ -1,5 +1,15 @@
 # ChannelView — changelog
 
+## 4.14.5 — pick the second accent and the warning colour
+
+### ChannelView Pro
+
+- **Options ▸ Colour ▸ Colours:** the accent, the second accent and the
+  warning colour are swatches to pick: click one to choose its colour,
+  right-click for its default again. The second accent follows across
+  the wheel from the accent; warnings (and a bypassed plugin) stay
+  red-orange until you pick. Presets keep them.
+
 ## 4.14.4 — Space in a floated plugin
 
 ### ChannelView Pro

@@ -8,7 +8,8 @@
   window and the web companion can Follow ChannelView instead (they do to
   start). A tab's settings:
 
-    Colour         the panel colour (Pro), Hue, Tint, the accent (Pro)
+    Colour         the panel colour (Pro), Hue, Tint, the accent, second
+                   accent and warning colour (Pro)
     Controls       the default knob, button, dropdown and fader (Pro): what
                    a control with no style of its own draws as, live
     Panels         corner rounding, the power switch, auto-hiding the
@@ -80,6 +81,8 @@ local FIELDS = {
   { "hue",        219,      "num",  true },
   { "tint",       1.0,      "num",  true },
   { "accent",     nil,      "col",  true },
+  { "second",     nil,      "col",  true },     -- the second accent: nil, the accent's complement
+  { "warn",       nil,      "col",  true },     -- warnings and bypass: nil, red-orange
   { "knob",       nil,      "str",  true },
   { "knob_cap",   nil,      "str",  true },
   { "knob_look",  nil,      "str",  true },
@@ -370,6 +373,8 @@ function VO.apply(tab)
   C.TINT     = val(s, "tint")
   C.BG       = pro and col_of(s.bg) or nil
   C.ACCENT   = pro and col_of(s.accent) or nil
+  C.SECOND   = pro and col_of(s.second) or nil
+  C.WARN     = pro and col_of(s.warn) or nil
   local KP = require("TS_CV_KnobParts")
   C.DEF = pro and {
     knob = s.knob, knob_cap = s.knob_cap, knob_look = s.knob_look and KP.decode(s.knob_look) or nil,
@@ -754,30 +759,53 @@ local function page_colour(ctx, tab, s, dis)
   if tch then set(tab, "tint", tv) end
   if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "How coloured the greys are.") end
 
-  row(ctx, "Accent")
-  if not ED.PRO then ImGui.BeginDisabled(ctx, true) end
-  local pick = ST.seg(ctx, "##vo_accm", { { "From hue", false }, { "Picked", true } }, s.accent ~= nil)
-  if pick == false then set(tab, "accent", nil)
-  elseif pick == true and not s.accent then set(tab, "accent", ("#%06x"):format(C.COL.accent >> 8)) end
-  if s.accent then
-    ImGui.SameLine(ctx)
-    colour_button(ctx, "vo_acc", s.accent, C.COL.accent >> 8, "Accent", function(h) set(tab, "accent", h) end)
-  end
-  if not ED.PRO then ImGui.EndDisabled(ctx) end
-  pro_note(ctx)
-
-  -- a strip of the palette, so the sliders aren't guesswork
-  ImGui.Spacing(ctx)
-  ImGui.SetCursorPosX(ctx, 130)
+  -- the palette: its greys (from Background, Hue and Tint) to see, then
+  -- the accent, the second accent and warnings, each to pick (Pro); one
+  -- not picked follows: the hue, the accent's complement, red-orange
+  row(ctx, "Colours")
   local dl = ImGui.GetWindowDrawList(ctx)
   local cx, cy = ImGui.GetCursorScreenPos(ctx)
-  local keys = { "win_bg", "panel_bg", "header_bg", "knob_body", "knob_ring", "label",
-                 "accent", "knob_fill_bi", "warn" }
-  local sw = 240 / #keys
-  for i, k in ipairs(keys) do
-    ImGui.DrawList_AddRectFilled(dl, cx + (i - 1) * sw, cy, cx + i * sw, cy + 14, C.COL[k] or 0)
+  local SH = 20
+  local greys = { "win_bg", "panel_bg", "header_bg", "knob_body", "knob_ring", "label" }
+  for i, k in ipairs(greys) do
+    ImGui.DrawList_AddRectFilled(dl, cx + (i - 1) * 16, cy, cx + i * 16, cy + SH, C.COL[k] or 0)
   end
-  ImGui.Dummy(ctx, 240, 16)
+  local picks = {
+    { key = "accent", col = "accent",       label = "Accent",  title = "Accent",        follows = "from the hue", back = "the hue's" },
+    { key = "second", col = "knob_fill_bi", label = "Second",  title = "Second accent", follows = "the accent's complement", back = "the complement" },
+    { key = "warn",   col = "warn",         label = "Warning", title = "Warning",       follows = "red-orange", back = "red-orange" },
+  }
+  local x0, PW = cx + #greys * 16, 64
+  if not ED.PRO then ImGui.BeginDisabled(ctx, true) end
+  for i, p in ipairs(picks) do
+    local x = x0 + (i - 1) * PW
+    local col = C.COL[p.col] or 0
+    ImGui.SetCursorScreenPos(ctx, x, cy)
+    local clicked = ImGui.InvisibleButton(ctx, "##vo_pick" .. p.key, PW, SH)
+    local hov = ImGui.IsItemHovered(ctx)
+    ImGui.DrawList_AddRectFilled(dl, x, cy, x + PW, cy + SH, col)
+    if hov then ImGui.DrawList_AddRect(dl, x + 1, cy + 1, x + PW - 1, cy + SH - 1, 0xffffffff, 0, 0, 2.0) end
+    if s[p.key] then ImGui.DrawList_AddCircleFilled(dl, x + PW - 7, cy + 6, 2.5, 0xffffffff) end
+    local lw = ImGui.CalcTextSize(ctx, p.label)
+    ImGui.DrawList_AddText(dl, x + (PW - lw) * 0.5, cy + SH + 3, C.COL.label, p.label)
+    if clicked then
+      local before, key = s[p.key], p.key
+      CP.open({ title = p.title, rgb = col >> 8, window = true,
+        preview = function(v) set(tab, key, ("#%06x"):format(v)) end,
+        apply   = function(v) set(tab, key, ("#%06x"):format(v)) end,
+        cancel  = function() set(tab, key, before) end })
+    end
+    if hov and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Right) then set(tab, p.key, nil) end
+    if hov then
+      ImGui.SetTooltip(ctx, p.title .. ": " .. (s[p.key] and "picked (\u{25CF})" or p.follows)
+        .. "\nClick: choose. Right-click: back to " .. p.back .. ".")
+    end
+  end
+  if not ED.PRO then ImGui.EndDisabled(ctx) end
+  ImGui.SetCursorScreenPos(ctx, x0 + #picks * PW + 8, cy)
+  pro_note(ctx)
+  ImGui.SetCursorScreenPos(ctx, cx, cy)
+  ImGui.Dummy(ctx, #greys * 16 + #picks * PW, SH + 20)
 end
 
 local function page_controls(ctx, tab, s)

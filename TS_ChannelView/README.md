@@ -2384,7 +2384,11 @@ right-click ▸ *Group looks…*.
   the next time; turning By time off keeps the preset that's on.
 - **Colour:** Hue and Tint (shared with the other TS_ tools), the panel
   colour (Pro: any colour, light or dark, with the window, headers and
-  text following it) and the accent (Pro: from the hue, or one you pick).
+  text following it), and under **Colours** the palette: its greys, then
+  three to pick (Pro; click a swatch to choose, right-click for its
+  default again): the **accent** (from the hue), the **second accent**
+  (across the wheel from the accent: a centred control's fill and the
+  like) and **warnings** (red-orange: warnings and a bypassed plugin).
 - **Controls (Pro):** the default knob (any style or recipe, or your own
   with *Customise…*, its colour and a value arc), button, dropdown and
   plugin fader — what a control with no style of its own draws as. For

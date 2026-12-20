@@ -630,11 +630,14 @@ C.ROW_ALIGN = "left"
 --             looking muddy. C.TINT scales how far they lean: 0 is true
 --             grey, 1 is as designed, higher is more colourful.
 --   "solid" -- the accent family, following the base hue at full
---             saturation. The bipolar knob fill sits ~180 degrees away so
---             it stays a real contrast whatever the base becomes.
+--             saturation. The second accent (the bipolar knob fill) sits
+--             across the wheel from the accent (192 degrees: the exact
+--             complement of the default blue is the warnings' red-orange),
+--             so it stays a real contrast whatever the base becomes.
 --   "alert" -- bypass and warnings. Pinned to C.ALERT_HUE and deliberately
 --             NOT following the base: a bypassed plugin should still read
---             as bypassed even if you theme everything else amber.
+--             as bypassed even if you theme everything else amber. (The
+--             warning colour picked, C.WARN, moves them.)
 --   "fixed" -- transport and channel states: record red, solo amber,
 --             monitor green. These are conventions older than any theme,
 --             and a green record button would be a lie however nicely it
@@ -656,13 +659,17 @@ C.ALERT_HUE = 17       -- bypass / warning hue, independent of the base
 --             or dark (a light one takes C.LIGHT_LUM)
 --   ACCENT    the accent picked, or nil to follow the hue; the accent
 --             family ("solid") keeps its spacing round the wheel from it
+--   SECOND    the second accent picked (knob_fill_bi and the rest at its
+--             offset), or nil: across the wheel from the accent
+--   WARN      the warning colour picked (warn, bypass_on; the other
+--             "alert" entries take its hue), or nil: C.ALERT_HUE
 --   PANEL_RR  a panel's corners
 --   POWER     a panel's bypass switch: "icon" or "lamp"
 --   TRACK_COL a track name button's colour: "stripe" (below), "bar"
 --             (above) or "filled"
 --   HIDE_HEAD, HIDE_FOOT  a panel's header and foot shown only while the
 --             pointer is over it
-C.BG, C.ACCENT = nil, nil
+C.BG, C.ACCENT, C.SECOND, C.WARN = nil, nil, nil, nil
 C.PANEL_RR = 3.0
 C.TCP_RR = 0               -- the TCP window's track panels' corners
 C.POWER, C.TRACK_COL = "icon", "stripe"
@@ -889,6 +896,8 @@ end
 -- The accent's own offset in the palette: the entries at it ARE the
 -- accent, so a picked accent goes there as it is.
 local ACCENT_DH = -14.0
+-- and the second accent's, across the wheel from it
+local SECOND_DH = 178.2
 
 -- Rebuilds C.COL in place from C.PALETTE. Call after changing BASE_HUE,
 -- TINT, BG or ACCENT. In place matters: other modules hold a
@@ -897,6 +906,8 @@ function C.build_palette()
   C.COL = C.COL or {}
   local picked = C.ACCENT
   local acc_h = picked and hue_of(picked)
+  local second, warn = C.SECOND, C.WARN
+  local alert_h = warn and hue_of(warn) or C.ALERT_HUE
   -- a picked background: light or dark, and how far its lightness sits
   -- from the panel's in that table; the surfaces move by as much, the
   -- inks stay (light ones on dark, dark ones on light)
@@ -924,7 +935,7 @@ function C.build_palette()
     if role == "fixed" then
       h, s = dh, sat
     elseif role == "alert" then
-      h, s = C.ALERT_HUE + dh, sat
+      h, s = alert_h + dh, sat
     elseif role == "tint" and bg_h then
       h, s = bg_h, math.min(1, bg_s * (sat / panel_s)) * C.TINT
     elseif role == "tint" then
@@ -935,12 +946,14 @@ function C.build_palette()
       h, s = C.BASE_HUE + dh, sat
     end
     C.COL[name] = (picked and role == "solid" and dh == ACCENT_DH) and picked
+                  or (second and role == "solid" and dh == SECOND_DH) and second
+                  or (warn and (name == "warn" or name == "bypass_on")) and warn
                   or hsl(h, s, lum, 0xff)
   end
   if C.BG then C.COL.panel_bg = C.BG end
   -- a grey accent (black, white) has no hue to space the rest from, so
   -- the centred fill takes it too
-  if picked then
+  if picked and not second then
     local r, g, b = (picked >> 24) & 0xff, (picked >> 16) & 0xff, (picked >> 8) & 0xff
     if math.max(r, g, b) - math.min(r, g, b) < 24 then C.COL.knob_fill_bi = picked end
   end

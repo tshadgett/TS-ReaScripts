@@ -1899,6 +1899,19 @@ do
   C.BG = nil; C.build_palette()
   ch("no picks: accent from the hue again", C.COL.accent == ORIGINAL.accent)
 end
+-- the second accent and the warning colour picked: as they are, the
+-- bypass family takes the warning's hue; back to the defaults
+do
+  local bi0, warn0, byp0 = C.COL.knob_fill_bi, C.COL.warn, C.COL.header_bg_byp
+  C.SECOND, C.WARN = 0x40c0a0ff, 0x8040e0ff; C.build_palette()
+  ch("second accent: the picked colour", C.COL.knob_fill_bi == 0x40c0a0ff)
+  ch("warning: the picked colour, bypass with it", C.COL.warn == 0x8040e0ff and C.COL.bypass_on == 0x8040e0ff)
+  ch("warning: a bypassed header takes its hue",
+     math.abs(((C.hue_of(C.COL.header_bg_byp) - C.hue_of(0x8040e0ff) + 180) % 360) - 180) < 6)
+  C.SECOND, C.WARN = nil, nil; C.build_palette()
+  ch("second accent and warning: back to the defaults",
+     C.COL.knob_fill_bi == bi0 and C.COL.warn == warn0 and C.COL.header_bg_byp == byp0)
+end
 ch("C.COL identity is stable", (function()
   local ref = C.COL; C.BASE_HUE = 300; C.build_palette()
   local same = (ref == C.COL)   -- modules hold this reference
