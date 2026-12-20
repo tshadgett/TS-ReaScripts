@@ -1055,7 +1055,7 @@ local function rack_track_menu(ctx)
   if ImGui.MenuItem(ctx, "Follow selected track", nil, rack_lock.guid == nil) then
     rack_lock_set(nil)
   end
-  if ImGui.MenuItem(ctx, "Follow its sends", nil, by_send) then
+  if ImGui.MenuItem(ctx, "Its sends", nil, by_send) then
     rack_lock_set(RACK_SEND)
   end
   ImGui.Separator(ctx)
@@ -1074,6 +1074,59 @@ local function rack_track_menu(ctx)
     rack_lock_set(reaper.GetTrackGUID(tr))
   end)
   ImGui.EndPopup(ctx)
+end
+
+-- The rack following sends: a tab for each of the selected track's
+-- sends, across the top of the column (wrapping), the one it shows lit.
+-- At the cursor, `w` wide; returns the height it took.
+local function rack_send_tabs(w)
+  if rack_lock.guid ~= RACK_SEND then return 0 end
+  local sel = reaper.GetSelectedTrack2(0, 0, true)
+  local n = sel and reaper.GetTrackNumSends(sel, 0) or 0
+  if n < 1 then return 0 end
+  local x0, y0 = ImGui.GetCursorScreenPos(ctx)
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local th = ImGui.GetTextLineHeight(ctx)
+  local tab_h, pad, gap, chip = th + C.S(8), C.S(8), C.S(4), 7
+  local x, y = x0, y0
+  local cur = math.min(rack_lock.send_i, n - 1)
+  for i = 0, n - 1 do
+    local d = send_dest(sel, i)
+    local label
+    if d then
+      local _, nm = reaper.GetSetMediaTrackInfo_String(d, "P_NAME", "", false)
+      nm = U.trim(nm)
+      local num = math.floor(reaper.GetMediaTrackInfo_Value(d, "IP_TRACKNUMBER") or 0)
+      label = U.truncate(nm ~= "" and nm or ("Track " .. num), 20)
+    else
+      label = "?"
+    end
+    local tw = ImGui.CalcTextSize(ctx, label)
+    local bw = pad + chip + C.S(6) + tw + pad
+    if x > x0 and x + bw > x0 + w then x, y = x0, y + tab_h + gap end
+    ImGui.SetCursorScreenPos(ctx, x, y)
+    if ImGui.InvisibleButton(ctx, "racksendtab" .. i, bw, tab_h) and i ~= cur then
+      rack_lock.send_i = i
+      reaper.SetProjExtState(0, C.EXT_SECT, "rack_send_i", tostring(i))
+    end
+    local hov = ImGui.IsItemHovered(ctx)
+    local on = (i == cur)
+    local muted = (reaper.GetTrackSendInfo_Value(sel, 0, i, "B_MUTE") or 0) > 0.5
+    local acc = C.COL.accent or 0x4a90d9ff
+    local bg = on and U.with_alpha(acc, 0x50) or (hov and U.with_alpha(C.COL.header_dim, 0x30) or U.with_alpha(C.COL.header_dim, 0x18))
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + bw, y + tab_h, bg, 3.0)
+    if on then ImGui.DrawList_AddRect(dl, x, y, x + bw, y + tab_h, U.with_alpha(acc, 0xb0), 3.0, 0, 1.0) end
+    local cy = y + (tab_h - th) * 0.5
+    ImGui.DrawList_AddRectFilled(dl, x + pad, cy + 1, x + pad + chip, cy + th - 1,
+      (d and U.track_colour(d, 0xff)) or C.COL.panel_border, 2.0)
+    ImGui.DrawList_AddText(dl, x + pad + chip + C.S(6), cy,
+      (on and not muted) and C.COL.header_text or C.COL.header_dim, label)
+    if hov and muted then ImGui.SetTooltip(ctx, "Muted send") end
+    x = x + bw + gap
+  end
+  local used = (y + tab_h + gap) - y0
+  ImGui.SetCursorScreenPos(ctx, x0, y0 + used)
+  return used
 end
 
 -- The track name sits in the middle of the header bar with its colour as
@@ -1102,7 +1155,6 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
   if by_send then
     local n = rack_lock.sends
     sub = n > 0 and ("send %d/%d"):format(math.min(rack_lock.send_i, n - 1) + 1, n) or "no sends"
-    if n > 1 then arrow_w = C.ICON_SIZE + C.S(4) end
   end
 
   local chip_w, gap = 9, 7
@@ -3281,6 +3333,14 @@ local function frame()
     if RACK then
       local col_h = avail_h - bot_take
       side_drawers(col_h)
+      do
+        local tx, ty = ImGui.GetCursorScreenPos(ctx)
+        local used = rack_send_tabs(full_w)
+        if used > 0 then
+          col_h = col_h - used
+          ImGui.SetCursorScreenPos(ctx, tx, ty + used)
+        end
+      end
       rack_column(full_w, col_h)
       bottom_drawers()
     elseif C.MIXER_VIEW then
