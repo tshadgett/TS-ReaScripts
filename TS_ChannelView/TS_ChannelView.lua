@@ -1007,6 +1007,32 @@ local function fx_bypass_button(ctx, mid_y)
   ImGui.Dummy(ctx, tw, th)
 end
 
+-- The rack's track menu, from its name in the header bar: follow the
+-- selected track, or lock to the master or any track of the project.
+local function rack_track_menu(ctx)
+  if not ImGui.BeginPopup(ctx, "racktrackmenu") then return end
+  local cur = rack_lock.guid and locked_track() or nil
+  if ImGui.MenuItem(ctx, "Follow selected track", nil, cur == nil) then
+    rack_lock_set(nil)
+  end
+  ImGui.Separator(ctx)
+  local master = reaper.GetMasterTrack(0)
+  if ImGui.MenuItem(ctx, "   MASTER##rtm_master", nil, cur == master) then
+    rack_lock_set(reaper.GetTrackGUID(master))
+  end
+  do
+    local ix, iy = ImGui.GetItemRectMin(ctx)
+    local _, iy2 = ImGui.GetItemRectMax(ctx)
+    ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), ix + 2, iy + 2, ix + 9, iy2 - 2,
+      U.track_colour(master, 0xff) or C.COL.panel_border, 1.5)
+  end
+  if reaper.CountTracks(0) > 0 then ImGui.Separator(ctx) end
+  SD.track_menu_items(ctx, nil, cur, "rtm", function(tr)
+    rack_lock_set(reaper.GetTrackGUID(tr))
+  end)
+  ImGui.EndPopup(ctx)
+end
+
 -- The track name sits in the middle of the header bar with its colour as
 -- a chip beside it. Centred on the WINDOW rather than on whatever the
 -- menus left over, so it doesn't shuffle sideways as menu labels change;
@@ -1056,9 +1082,33 @@ local function track_title(ctx, left_limit, right_limit, mid_y)
     end
     x = x + lock_w
   end
+  if RACK then rack_track_menu(ctx) end
   if not fits then return end
 
   local dl = ImGui.GetWindowDrawList(ctx)
+  -- the rack: the name is a button for the track menu, and wears the
+  -- accent while locked
+  if RACK then
+    local bw = total - lock_w
+    local px = C.S(5)
+    ImGui.SameLine(ctx, 0, 0)
+    ImGui.SetCursorScreenPos(ctx, x - px, y - 2)
+    if ImGui.InvisibleButton(ctx, "racktitle", bw + px * 2, th + 4) then
+      ImGui.OpenPopup(ctx, "racktrackmenu")
+    end
+    local hov = ImGui.IsItemHovered(ctx)
+    local locked = rack_lock.guid ~= nil
+    if locked or hov then
+      local acc = C.COL.accent or 0x4a90d9ff
+      local fill = locked and U.with_alpha(acc, hov and 0x40 or 0x28)
+                          or U.with_alpha(C.COL.header_dim, 0x30)
+      ImGui.DrawList_AddRectFilled(dl, x - px, y - 2, x + bw + px, y + th + 2, fill, 3.0)
+      if locked then
+        ImGui.DrawList_AddRect(dl, x - px, y - 2, x + bw + px, y + th + 2, U.with_alpha(acc, 0xb0), 3.0, 0, 1.0)
+      end
+    end
+    if hov then ImGui.SetTooltip(ctx, locked and "Locked. Click: change" or "Following. Click: lock") end
+  end
   ImGui.DrawList_AddRectFilled(dl, x, y + 1, x + chip_w, y + th - 1, col, 2.0)
   ImGui.DrawList_AddText(dl, x + chip_w + gap, y, C.COL.header_text, name)
   ImGui.DrawList_AddText(dl, x + chip_w + gap + nw + gap, y,
