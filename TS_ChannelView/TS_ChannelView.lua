@@ -1,9 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.14.5
+-- @version 4.15.0
 -- @changelog
---  Pro: pick the second accent and the warning colour (Options > Colour).
---  See the CHANGELOG.
+--  Pro: the rack's track menu (lock to any track, or its sends as tabs),
+--  and plugins' own GUI by default (Options > Panels). See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
