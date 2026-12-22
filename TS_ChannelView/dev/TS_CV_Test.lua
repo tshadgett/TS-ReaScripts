@@ -1353,6 +1353,43 @@ do
     stereo = true }) .. " " .. M.vu_line(M.vu_of("in|classic|-18|1|||")), "true out|classic|-18|1|||st in|classic|-18|1")
   check("vu: its buttons hidden", tostring(M.vu_of("gr|dark|-18|1||||hide").noswitch) .. " " .. M.vu_line({ src = "gr", look = "dark",
     ref = -18, noswitch = true }) .. " " .. tostring(M.vu_copy({ noswitch = true }).noswitch), "true gr|dark|-18|1||||hide true")
+  -- a faceplate's own meter (look picture, VuPic<n>)
+  do
+    local nl = "needle|70,94,15,92|1.2,0.9|#362c18|-20:-40,0:20,-10:-10|2|70,94,9|p14:in,gr,out|vu0.08,0.09,-0.3|x4:0:-12,1:12|g3:-6|o5:0,2,4"
+    M.set("PicPlug", { controls = {
+      { param = -1, type = "vu", label = "", vu = { src = "gr", look = "picture", ref = -18, peak = false, pic = M.vu_pic_of(nl) } },
+      { param = -1, type = "vu", label = "", vu = { src = "in", look = "picture", ref = -18, pic = M.vu_pic_of("lights|1,3,6||peak|fall0.4") },
+        img = M.img_of("leds.png|strip|4|down|lo|0||") },
+      { param = -1, type = "vu", label = "", vu = { src = "in", look = "picture", ref = -18 } },
+      { param = 1, type = "knob", label = "", taper = 0.5 } },
+      linked = M.linked_of("InternalLink=1|0:1,2:3r") })
+    M.save(); M.reload()
+    local lp = M.get("PicPlug")
+    local pa, pb = lp.controls[1].vu.pic, lp.controls[2].vu.pic
+    check("vu picture: a needle kept as written", pa.line, nl)
+    check("vu picture: its points in order", pa.map[1][1] .. " " .. pa.map[2][1] .. " " .. pa.map[3][1], "-20 -10 0")
+    check("vu picture: its channel, hub, switch", pa.ch .. " " .. #pa.hub .. " " .. pa.follow .. " " .. table.concat(pa.srcs, ","), "2 3 14 in,gr,out")
+    check("vu picture: its speed and knobs", table.concat(pa.quick, " ") .. " " .. pa.offg .. " " .. pa.gain .. " " .. pa.offp, "0.08 0.09 -0.3 4 3 5")
+    check("vu picture: lights, their strip and fall", #pb.at .. " " .. tostring(pb.peak) .. " " .. pb.fall .. " " .. lp.controls[2].img.frames, "3 true 0.4 4")
+    check("vu picture: with no needle or lights, classic", lp.controls[3].vu.look, "classic")
+    check("vu picture: one its switch can show as reduction is probed for it", tostring(M.has_vu({ controls = { lp.controls[1] } }, "gr")) .. " "
+      .. tostring(M.has_vu({ controls = { lp.controls[1] } }, "lvl")), "true true")
+    check("vu picture: bad lines, none", tostring(M.vu_pic_of("needle|1,2|1|#000000|0:1")) .. tostring(M.vu_pic_of("lights|x")) .. tostring(M.vu_pic_of("")), "nilnilnil")
+    check("taper: kept", lp.controls[4].taper, 0.5)
+    check("linked: kept, both ways", lp.linked.attr .. " " .. lp.linked.with[1][1] .. " " .. lp.linked.with[2][1] .. " " .. tostring(lp.linked.with[3][2]), "InternalLink 0 3 true")
+    local cp = M.copy(lp)
+    check("picture meter, taper, linked: copied", tostring(cp.controls[1].vu.pic ~= nil) .. " " .. cp.controls[4].taper .. " " .. tostring(cp.linked ~= nil), "true 0.5 true")
+    local okp, VUp = pcall(require, "TS_CV_VU")
+    if okp and VUp.pic_angle then
+      check("vu picture: the needle between its points, held at the ends", VUp.pic_angle(pa.map, -5) .. " " .. VUp.pic_angle(pa.map, 9) .. " " .. VUp.pic_angle(pa.map, -90), "5.0 20 -40")
+      check("vu picture: lights on", VUp.pic_lit(pb.at, 0) .. " " .. VUp.pic_lit(pb.at, 3) .. " " .. VUp.pic_lit(pb.at, 99), "0 2 3")
+      -- a steady tone reads the same through the quick average
+      local lv
+      for i = 0, 200 do lv = VUp.quick_level("t", -20 + (i % 2) * 1e-9, -17, i * 0.03, { 0.08, 0.09, 0 }) end
+      check("vu picture: a steady level as the probe has it", math.floor(lv * 10 + 0.5) / 10, -20.0)
+    end
+    M.remove("PicPlug"); M.save()
+  end
   check("vu: wants gain reduction", tostring(M.has_vu(l, "gr")) .. " " .. tostring(M.has_vu(l, "lvl")), "true true")
   -- the Trimmer's starter layout: kept and read back as it was made
   do
@@ -9494,6 +9531,25 @@ do
     mods = 2
     ch, nv = press(0)
     check("step: Shift+click back, round", ch and nv, 1)
+    -- its pictures: a frame a choice; two frames beside lamps, Off and On
+    do
+      local fn, dr, got = W._fn, W.draw_frame, nil
+      W._fn = { picture = function() return "img", 40, 120 end }
+      W.draw_frame = function(_, _, _, _, _, k) got = k end
+      clicked, mods = false, 0
+      local two = { { norm = 0, text = "Off" }, { norm = 1, text = "On" } }
+      local function frame(v, l, n, leds)
+        got = nil
+        W.button_row("ctx", "##pc", "Mode", v, l, { dir = "step", w = 60, h = 40, leds = leds, img = { file = "s.png", frames = n } })
+        return tostring(got)
+      end
+      check("step: a picture's frame for each choice", frame(0, list, 3, "none") .. frame(0.5, list, 3, "none") .. frame(1, list, 3, "none"), "012")
+      check("step: and with each one held", frame(0.5, list, 6, "none"), "2")
+      check("step: two frames, two choices, no lamps", frame(1, two, 2, "none"), "1")
+      check("step: two frames beside lamps stay Off", frame(1, two, 2, nil), "0")
+      check("step: fewer frames than choices stay Off", frame(1, list, 2, "none"), "0")
+      W._fn, W.draw_frame = fn, dr
+    end
     mods, clicked, wheel = 0, false, -1
     W.begin_frame()
     ch, nv = press(0.5)
@@ -10926,6 +10982,13 @@ do
             "vu" .. lk .. src)
           if not okd then vu_bad[#vu_bad + 1] = lk .. "/" .. tostring(fc) .. "/" .. src .. ": " .. tostring(errd) end
         end
+      end
+    end
+    for _, pc in ipairs({ "needle|70,94,15,92|1.2,0.9|#362c18|-20:-40,0:20||70,94,9", "needle|70,94,15,92|3,1|#362c18|-20:-40,0:20|1", "lights|1,3,6" }) do
+      for _, src in ipairs({ "in", "gr" }) do
+        local okd, errd = pcall(VUd.draw, "ctx", "dl", 0, 0, 220, 130, {}, { addr = 0, guid = "vu-draw", name = "VST: Some" },
+          { type = "vu", vu = { src = src, look = "picture", ref = -18, pic = M.vu_pic_of(pc) }, img = M.img_of("leds.png|strip|4|down|lo|0||") }, "vp" .. pc .. src)
+        if not okd then vu_bad[#vu_bad + 1] = "picture/" .. src .. ": " .. tostring(errd) end
       end
     end
     check("vu: every look and face draws", #vu_bad == 0 and "ok" or table.concat(vu_bad, "; "), "ok")

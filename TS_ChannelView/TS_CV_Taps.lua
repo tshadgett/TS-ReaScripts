@@ -708,7 +708,24 @@ end
 -- What SHOULD be tapped on a track right now: the level, and up to eight
 -- plugins between its probes that want measuring -- their gain
 -- reduction, their levels, or both. nil when nothing does (or there are
--- no probes).
+-- no probes). With more than eight, the ones switched on come first: a
+-- bypassed plugin has nothing to show, and one further down the chain
+-- would otherwise never be measured.
+local function choose(tr, taps, cap)
+  if #taps <= cap then return taps end
+  local pick, n = {}, 0
+  for pass = 1, 2 do
+    for i, t in ipairs(taps) do
+      local on = reaper.TrackFX_GetEnabled(tr, t.addr) and not reaper.TrackFX_GetOffline(tr, t.addr)
+      if n < cap and on == (pass == 1) then pick[i], n = true, n + 1 end
+    end
+  end
+  local out = {}
+  for i, t in ipairs(taps) do if pick[i] then out[#out + 1] = t end end
+  return out
+end
+TP._choose = choose
+
 function TP.desired(tr)
   local lv = find_level(tr, nil)
   if not lv then return nil, nil end
@@ -719,7 +736,6 @@ function TP.desired(tr)
     taps = {},
   }
   for _, c in ipairs(candidates(tr, lv)) do
-    if #r.taps >= cap then break end
     local a = c.addr
     local gr = not c.parallel and (wants_measure(tr, a) or wants_mb(tr, a))
     local lvl = not c.parallel
@@ -742,6 +758,7 @@ function TP.desired(tr)
     end
   end
   if #r.taps == 0 then return nil, lv end
+  r.taps = choose(tr, r.taps, cap)
   return r, lv
 end
 
@@ -2966,6 +2983,24 @@ function TP.makeup_followed(tr, guid, p)
           and (PL.get(tr, e.probe, "mug_cap") or 0) >= 0.5) and true or false
 end
 
+-- What a plugin's gain knobs add up to now, dB (0 when it has none that
+-- read in dB): what its make-up sends to the probe. Which knobs they are
+-- is looked up once a second.
+local gsum = {}
+function TP.gain_sum(tr, addr)
+  local guid, now = fx_guid(tr, addr), reaper.time_precise()
+  local c = guid and gsum[guid]
+  if not c or now - c.t > 1 then
+    c = { t = now, src = TP.makeup_of(M.get(St.layout_key(fx_name(tr, addr), guid, tr, addr)), tr, addr) }
+    if guid then gsum[guid] = c end
+  end
+  local d = 0
+  for _, q in ipairs(c.src and c.src.ps or {}) do
+    d = d + (TP.makeup_db(tr, addr, q, c.src.ranges, c.src.laws and c.src.laws[q]) or 0)
+  end
+  return d
+end
+
 -- What a gain knob's name says it is: "in", "out" or "mu" (make-up), or nil.
 function TP.gain_role_of(name)
   local n = (name or ""):lower():gsub("[^%a]", ""):gsub("db$", "")
@@ -3109,6 +3144,34 @@ function TP.makeup_changed() mug.at = -10; mug_named = {}; bare_gain = {} end
 -- relearn" never becomes REAPER's last touched parameter. `p`, the control
 -- moved: its make-up, followed (TP.makeup_followed), isn't a touch.
 local last_touch = nil
+
+-- Knobs the plugin links inside itself (the layout's Linked line,
+-- TS_CV_Mappings M.linked_of): the other one, set to follow parameter `p`.
+-- Whether the plugin's link is on is in its saved state, read again at
+-- most twice a second while a knob is turned.
+local link_on = {}
+function TP.follow_link(tr, addr, p)
+  local guid = fx_guid(tr, addr)
+  local L = M.get(St.layout_key(fx_name(tr, addr), guid, tr, addr))
+  L = L and L.linked
+  local w = L and L.with[p]
+  if not (w and guid) then return end
+  local now = reaper.time_precise()
+  local c = link_on[guid]
+  if not c or now - c.t > 0.5 then
+    local ok, b64 = reaper.TrackFX_GetNamedConfigParm(tr, addr, "vst_chunk")
+    local xml = ok and U.b64d(b64 or "") or ""
+    c = { t = now, on = xml:match("%f[%w_]" .. L.attr .. '="([^"]*)"') == L.val }
+    link_on[guid] = c
+  end
+  if not c.on then return end
+  local v = reaper.TrackFX_GetParamNormalized(tr, addr, p)
+  if not v then return end
+  if w[2] then v = 1 - v end
+  if math.abs((reaper.TrackFX_GetParamNormalized(tr, addr, w[1]) or v) - v) > 1e-5 then
+    reaper.TrackFX_SetParamNormalized(tr, addr, w[1], v)
+  end
+end
 function TP.touched(tr, guid, p)
   if p and TP.makeup_followed(tr, guid, p) then return end
   local i, rd = tap_for(tr, guid, "g")

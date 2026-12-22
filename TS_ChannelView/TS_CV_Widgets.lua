@@ -1870,7 +1870,7 @@ function W.knob(ctx, id, label, value, formatted, opts)
       dim = opts.dim, hot = hovered or active, marks = sc and sc.marks, short = vin })
   end
   local vth = vin and W.inner_value(ctx, dl, cx, cy, dial_r, formatted,
-    (not pic) and knob_centre_col(opts.style, opts.cap, opts.look) or nil, opts.dim) or 0
+    (not pic) and knob_centre_col(opts.style, opts.cap, opts.look) or (opts.img and opts.img.dark and 0xffffffff) or nil, opts.dim) or 0
   if opts.mod then
     -- (under the value, when it's inside)
     local dr = math.max(2.0, dial_r * 0.14)
@@ -2697,7 +2697,12 @@ local function step_button(ctx, dl, x, y, cw, ch, hovered, value, choices, n, cu
     name_left = names
     bx1, by1, bx2, by2 = x + 4, bot - caph, x + cw - 4, bot
   elseif where == "none" then
-    bx1, by1, bx2, by2 = cap_in(x + 4, x + cw - 4, top + 2, bot)
+    if opts.img and n > 1 and (opts.img.frames or 1) >= n and not opts.img.file2 then
+      -- (a picture for each choice, lamps and all: the whole place)
+      bx1, by1, bx2, by2 = x + 2, top, x + cw - 2, bot
+    else
+      bx1, by1, bx2, by2 = cap_in(x + 4, x + cw - 4, top + 2, bot)
+    end
   else
     local capw = hide and -4 or names and math.min(34, cw * 0.42) or math.max(20, cw - 22)
     local sp = math.min(12, (bot - top) / math.max(1, m))
@@ -2764,6 +2769,12 @@ local function step_button(ctx, dl, x, y, cw, ch, hovered, value, choices, n, cu
     if pic_img and piw and piw > 0 and pih > 0 then
       local own = file ~= opts.img.file
       local k = (not own and held) and math.min(1, (opts.img.frames or 1) - 1) or 0
+      -- a frame for each choice (and, with twice as many, each one held);
+      -- two frames beside lamps stay Off and On, two choices or not
+      local nf = opts.img.frames or 1
+      if not own and n > 1 and nf >= n and (nf > 2 or where == "none") then
+        k = (nf >= 2 * n) and ((cur - 1) * 2 + (held and 1 or 0)) or (cur - 1)
+      end
       local g = (by2 - by1) * 0.18 * (opts.img.size or 0) * 0.5
       local fim = own and { frames = 1 } or opts.img
       W.picture_shadow(opts.img, math.min(bx2 - bx1, by2 - by1) * 0.5 + g, function(dx, dy, gg, col)
@@ -2839,10 +2850,16 @@ function W.button_row(ctx, id, label, value, choices, opts)
 
   local cx = x + cw * 0.5
   -- (a step button too short for its name over it: all button)
-  if opts.dir == "step" and ch < W.step_named_h(opts, opts.pattern and #opts.pattern.names
-                                                   or math.min(#choices, opts.n or #choices)) then
+  -- (and one whose own picture, a frame per choice, is the whole place:
+  -- it fills the place to the pixel, so no name over it)
+  local whole_pic = opts.dir == "step" and opts.leds == "none" and opts.img and not opts.img.file2
+    and (opts.img.frames or 1) >= math.min(#choices, opts.n or #choices) and #choices > 1
+  if opts.dir == "step" and (whole_pic or ch < W.step_named_h(opts, opts.pattern and #opts.pattern.names
+                                                   or math.min(#choices, opts.n or #choices))) then
     opts.no_name, opts.label = true, label
-  elseif not opts.short then
+  elseif not opts.short and not (opts.dir ~= "step" and opts.dir ~= "grid" and opts.dir ~= "down"
+      and opts.img and not opts.img.file2
+      and (opts.img.frames or 1) >= 2 * math.min(#choices, opts.n or #choices)) then
     -- (half a cell tall: just the buttons, their name in the tooltip, as
     -- a dropdown's box)
     centred_text(ctx, dl, cx, y, label or "", C.COL.label, cw - 2, true)
@@ -2865,8 +2882,13 @@ function W.button_row(ctx, id, label, value, choices, opts)
     return changed, value, act, pressed
   end
 
+  -- a row of its own pictures (an Off and an On for each button): the
+  -- names are on the faceplate, so no name over it, and the buttons fill
+  -- the place, as tall as it is (x+4 .. x+w-4, y+3 .. y+h-1)
+  local pic_row = opts.dir ~= "grid" and opts.dir ~= "down" and opts.img and not opts.img.file2
+    and (opts.img.frames or 1) >= 2 * n
   -- each button's rect
-  local top = opts.short and (y + 2) or (y + W.LABEL_H + C.LABEL_GAP)
+  local top = (opts.short or pic_row) and (y + 2) or (y + W.LABEL_H + C.LABEL_GAP)
   local rects = {}
   if opts.dir == "grid" then
     local cols, nr = C.button_grid(n)
@@ -2892,7 +2914,7 @@ function W.button_row(ctx, id, label, value, choices, opts)
     local bw = (bx1 - bx0 - (n - 1) * g) / n
     -- as tall as a button (W.toggle's), where there's room
     local by1 = top + 1
-    local bh = math.max(14, math.min(C.KNOB_D - C.S(8), y + ch - by1 - 1))
+    local bh = math.max(14, math.min((pic_row and not opts.short) and math.huge or (C.KNOB_D - C.S(8)), y + ch - by1 - 1))
     for i = 1, n do
       local l = bx0 + (i - 1) * (bw + g)
       rects[i] = { l, by1, l + bw, by1 + bh }
@@ -2920,19 +2942,46 @@ function W.button_row(ctx, id, label, value, choices, opts)
     local lit = (i == cur) ~= (opts.rev and true or false)
     local on_col = on_cols[i] or base_col
     local on_ink = U.is_light(on_col) and 0x0d1116ff or 0xf4f4f2ff
-    local ink, dy, gcol = W.button_face(dl, r[1], r[2], r[3], r[4], 2.0, lit, on_col,
-      opts.style, i == under)
-    if not ink then
+    -- its own picture (Img<n>): each button drawn as the Off picture, the
+    -- chosen one as the On (two frames of a strip or two files); its name
+    -- is left to the faceplate, as on hardware
+    local pic = false
+    if opts.img then
+      local im = opts.img
+      local file = (lit and im.file2) or im.file
+      local img, iw, ih = W.picture(ctx, im, file)
+      if img and iw and iw > 0 and ih > 0 then
+        local one = file ~= im.file
+        -- (a strip of an Off and an On for each button, in order: each its own)
+        local nf = im.frames or 1
+        local k
+        if not one and nf >= 2 * n then k = (i - 1) * 2 + (lit and 1 or 0)
+        else k = (not one and lit) and math.min(1, nf - 1) or 0 end
+        W.draw_frame(dl, img, iw, ih, one and { frames = 1 } or im, k, r[1], r[2], r[3], r[4],
+          i == under and 0xffffffff or 0xf2f2f2ff)
+        pic = true
+      end
+    end
+    local ink, dy, gcol
+    if not pic then
+      ink, dy, gcol = W.button_face(dl, r[1], r[2], r[3], r[4], 2.0, lit, on_col,
+        opts.style, i == under)
+    end
+    if pic then
+      -- (drawn: no face, no name)
+    elseif not ink then
       local bg = lit and on_col or C.COL.toggle_off
       if i == under and not lit then bg = U.with_alpha(bg, 0xdd) end
       ImGui.DrawList_AddRectFilled(dl, r[1], r[2], r[3], r[4], bg, 2.0)
       ImGui.DrawList_AddRect(dl, r[1], r[2], r[3], r[4], C.COL.knob_ring, 2.0, 0, 1.0)
       ink, dy = lit and on_ink or C.COL.toggle_text, 0
     end
-    local t = choices[i].text or ""
-    local _, th = ImGui.CalcTextSize(ctx, t)
-    glow_text(ctx, dl, (r[1] + r[3]) * 0.5, (r[2] + r[4]) * 0.5 - th * 0.5 + dy, t,
-      ink, gcol, r[3] - r[1] - 2)
+    if not pic then
+      local t = choices[i].text or ""
+      local _, th = ImGui.CalcTextSize(ctx, t)
+      glow_text(ctx, dl, (r[1] + r[3]) * 0.5, (r[2] + r[4]) * 0.5 - th * 0.5 + dy, t,
+        ink, gcol, r[3] - r[1] - 2)
+    end
   end
   W.pop_small(ctx)
   if opts.mod and #rects > 0 then
@@ -3183,6 +3232,8 @@ function W.combo(ctx, id, label, value, formatted, step_norm, opts)
   end
 
   local txt = formatted or ""
+  -- (opts.small_text: its setting in the small type, Size<n>=small)
+  if opts.small_text then W.push_small(ctx) end
   local tw, th = ImGui.CalcTextSize(ctx, txt)
   local inner = (bx2 - bx1) - 6 - aw * 2
   if tw > inner then
@@ -3200,6 +3251,7 @@ function W.combo(ctx, id, label, value, formatted, step_norm, opts)
   -- (on a box of its own colour: light or dark to read on it)
   local ink = opts.ink or (box and cap_ink(box)) or C.COL.toggle_text
   ImGui.DrawList_AddText(dl, cx - tw * 0.5, (by1 + by2) * 0.5 - th * 0.5, ink, txt)
+  if opts.small_text then W.pop_small(ctx) end
 
   if wide then
     -- arrows each side: lit under the pointer

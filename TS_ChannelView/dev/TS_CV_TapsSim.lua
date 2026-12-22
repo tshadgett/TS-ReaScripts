@@ -122,6 +122,8 @@ reaper = {
   GetParentTrack = function() return nil end,
   TrackFX_GetCount = function(tr) return #tr.fx end,
   TrackFX_GetFXName = function(tr, a) local f = F(a); return f ~= nil, f and f.name or "" end,
+  TrackFX_GetEnabled = function(_, a) local f = F(a); return not (f and f.off) end,
+  TrackFX_GetOffline = function() return false end,
   TrackFX_GetFXGUID = function(tr, a) local f = F(a); return f and f.guid end,
   TrackFX_GetNamedConfigParm = function(tr, a, k)
     local f = F(a)
@@ -1180,6 +1182,17 @@ TP.invalidate()
 TP.sync(track)
 local rec8 = TP.parse_record(track.ext[TP.EXT_KEY])
 check("eight: one that takes eight measures all six", #rec8.taps, 6)
+do
+  -- (more than fit: the ones switched on first, in the chain's order)
+  local on, was = { [1] = false, [2] = true, [3] = false, [4] = true, [5] = true }, reaper.TrackFX_GetEnabled
+  reaper.TrackFX_GetEnabled = function(_, a) return on[a] end
+  local l = {}
+  for a = 1, 5 do l[a] = { addr = a } end
+  local function said(n) local o = {}; for i, t in ipairs(TP._choose(track, l, n)) do o[i] = t.addr end return table.concat(o, " ") end
+  check("eight: past the limit, those switched on", said(3), "2 4 5")
+  check("eight: then the bypassed ones", said(4), "1 2 4 5")
+  reaper.TrackFX_GetEnabled = was
+end
 local t6 = rec8.taps[6]
 check("eight: tap 6's pins on its copies", ("%d %d"):format(post.pin_in[22][1], post.pin_in[24][1]), ("%d %d"):format(TP.bit(t6.pre), TP.bit(t6.post)))
 check("eight: tap 7's pins unplugged", post.pin_in[26][1] .. " " .. post.pin_in[29][1], "0 0")

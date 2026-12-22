@@ -18,7 +18,7 @@ for _, n in ipairs({ "TS_CV_Pro", "TS_CV_GridEditor", "TS_CV_MapPanel", "TS_CV_M
                      "TS_CV_CanvasSetup", "TS_CV_EQPanel", "TS_CV_RolePanel", "TS_CV_Delay",
                      "TS_CV_Trimmer", "TS_CV_TrimmerPanel", "TS_CV_KnobEditor", "TS_CV_Recipes",
                      "TS_CV_Switches", "TS_CV_Finish", "TS_CV_Tiles", "TS_CV_PluginColours",
-                     "TS_CV_Vendors", "TS_CV_Light" }) do PRO[n] = true end
+                     "TS_CV_Vendors", "TS_CV_Light", "TS_CV_VU", "TS_CV_ConsoleState" }) do PRO[n] = true end
 local asked = {}
 table.insert(package.searchers, 1, function(name)
   if PRO[name] then
@@ -160,6 +160,26 @@ check("Standard: the gain knob check there", type(require("TS_CV_GainCheck").ope
 lay2.measure = true
 ok, err = pcall(P.draw, "ctx", "tr", fx, lay2, "Some Comp", 300, 1, false)
 check("Standard: a measured plugin's panel drawn", ok and "ok" or tostring(err):sub(1, 200), "ok")
+
+-- knobs a plugin links inside itself, followed without Pro (its saved
+-- state is read), and a faceplate's meter from a Pro layout drawn plainly
+do
+  local TPs = require("TS_CV_Taps")
+  local vals, get, set = { [0] = 0.3, [1] = 0.9 }, reaper.TrackFX_GetParamNormalized, reaper.TrackFX_SetParamNormalized
+  reaper.TrackFX_GetFXGUID = function() return "{lnk}" end
+  reaper.TrackFX_GetParamNormalized = function(_, _, p) return vals[p] or 0 end
+  reaper.TrackFX_SetParamNormalized = function(_, _, p, v) vals[p] = v return true end
+  reaper.TrackFX_GetNamedConfigParm = function(_, _, k) return true, k == "vst_chunk" and require("TS_CV_Util").b64e('<S InternalLink="1"/>') or "" end
+  local mget = M.get
+  M.get = function() return { controls = {}, linked = M.linked_of("InternalLink=1|0:1") } end
+  local okl2, errl2 = pcall(TPs.follow_link, "tr", 0, 0)
+  check("Standard: linked knobs followed", okl2 and vals[1] or tostring(errl2):sub(1, 200), 0.3)
+  M.get, reaper.TrackFX_GetParamNormalized, reaper.TrackFX_SetParamNormalized = mget, get, set
+  lay2.controls[#lay2.controls + 1] = { type = "vu", param = -1, vu = { src = "gr", look = "picture", ref = -18, pic = M.vu_pic_of("lights|1,3") }, at = { c = 0, r = 4, w = 8, h = 4 } }
+  lay2.grid.rows = 8
+  local okv, errv = pcall(P.draw, "ctx", "tr", fx, lay2, "Some Comp", 300, 1, false)
+  check("Standard: a faceplate's meter, drawn plainly", okv and "ok" or tostring(errv):sub(1, 200), "ok")
+end
 
 print(fails == 0 and "\nALL PASS" or ("\n" .. fails .. " FAILURES"))
 os.exit(fails == 0 and 0 or 1)

@@ -751,6 +751,50 @@ and CEIL instead of probes. Analogue's glow is 64 rings widest first, each
 adding what takes the light to the profile there; its corner shade is a
 16 x 10 grid of AddRectFilledMultiColor (ring strokes left seams).
 
+### A faceplate's own meter (look picture)
+
+VuPic<n>, read by M.vu_pic_of; the plate carries the empty meter face and
+the control draws only what moves:
+
+    needle|px,py,from,to|thick,thin|#ink|dB:deg,...|channel|hub x,y,r
+    lights|dB,dB,...|channel          (with Img<n>: a frame per count lit)
+
+px at 1x from the control's corner, degrees clockwise from upright.
+Gain reduction is negative dB on a needle, positive on lights; a level is
+the reading less the Vu line's 0 VU. Further fields, in any order:
+
+- `p<param>:in,gr,out`: shows what the plugin's own meter switch says.
+- `peak`: a level reads its peak. For gain reduction, how far the peaks
+  come down (a clipper's), with the gain knobs taken out (TP.gain_sum).
+- `g<param>:<dB>`, `o<param>:<dB>,...`, `x<param>:<at>:<dB>,...`: a level
+  taken at another point of the plugin: after a gain knob, offset by a
+  selector's choice, or before an output knob with that law.
+- `vu<avg s>,<needle s>,<n>`: quicker than the probe's 300 ms average
+  (VU.quick_level works the level between two readings back out of it).
+- `fall<s>`: how slowly lights go out.
+
+GR skips T.gain_reduction's peak hold (VU.pic_gr), which reads well over a
+plugin's own meter on each hit.
+
+### Pictures as hardware
+
+- Step button, Buttons<n>=step|n|none: a strip with a frame per choice (or
+  two, the second held) fills the place, x+2..x+w-2, y+2..y+h-2. With lamps,
+  a two-frame strip stays Off and On.
+- Row across: a strip of 2n frames is an Off and an On per button, and the
+  buttons fill the place. Set in the layout file: the menus offer
+  pictures for step buttons only, so changing to a row drops one.
+- An image on Layer=back is drawn without C.CTL_MARGIN, so what's printed
+  on it lines up with the controls. The web page does the same.
+- Img flag d: the value inside in dark ink. Size<n>=small on a dropdown:
+  its text in the small type.
+- Taper<n>=k: dial place = parameter ^ k, for a plugin whose dial isn't
+  linear in its parameter.
+- Linked=<attribute>=<value>|a:b,c:dr (TP.follow_link): knobs the plugin
+  links inside itself, while its saved state says the link is on.
+- ReaImGui holds about a thousand images per context; TS_CV_Finish lets go
+  of pictures undrawn for a while past FN.PIC_MAX.
+
 ## Fonts
 
 Visual Options > Text sets C.FONTS (text, head, bar). W.font_of makes each

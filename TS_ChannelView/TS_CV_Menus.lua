@@ -3573,19 +3573,24 @@ local function control_menu()
     local vu = c.vu or M.vu_default()
     ImGui.TextDisabled(ctx, "VU meter  \u{00B7}  " .. U.truncate(U.fx_label(fx), 20))
     ImGui.Separator(ctx)
-    for _, o in ipairs({ { "in", "Shows: In" }, { "out", "Shows: Out" }, { "gr", "Shows: GR" } }) do
+    -- (a faceplate's own meter: only what its printed scale can show; its
+    -- look is the plate's)
+    local pic = vu.look == "picture" and vu.pic or nil
+    local fixed = pic and (pic.follow or pic.kind == "lights" or pic.map[#pic.map][1] <= 0) or nil
+    if pic and pic.follow then ImGui.TextDisabled(ctx, "Shows: as its Meter switch") end
+    for _, o in ipairs(fixed and {} or { { "in", "Shows: In" }, { "out", "Shows: Out" }, { "gr", "Shows: GR" } }) do
       if ImGui.MenuItem(ctx, o[2], nil, vu.src == o[1]) then app.vu_set(fx, idx, { src = o[1] }) end
     end
     ImGui.Separator(ctx)
-    if ImGui.BeginMenu(ctx, "Look") then
+    if not pic and ImGui.BeginMenu(ctx, "Look") then
       for _, o in ipairs({ { "classic", "Classic" }, { "dark", "Dark" }, { "analogue", "Analogue" },
         { "amber", "Amber" }, { "warm", "Warm white" }, { "bar", "Bar" } }) do
         if ImGui.MenuItem(ctx, o[2], nil, vu.look == o[1]) then app.vu_set(fx, idx, { look = o[1] }) end
       end
       ImGui.EndMenu(ctx)
     end
-    if ImGui.MenuItem(ctx, "Stereo (left and right)", nil, vu.stereo == true) then app.vu_set(fx, idx, { stereo = not vu.stereo }) end
-    if ImGui.MenuItem(ctx, "Hide the In / Out / GR buttons", nil, vu.noswitch == true) then
+    if not pic and ImGui.MenuItem(ctx, "Stereo (left and right)", nil, vu.stereo == true) then app.vu_set(fx, idx, { stereo = not vu.stereo }) end
+    if not pic and ImGui.MenuItem(ctx, "Hide the In / Out / GR buttons", nil, vu.noswitch == true) then
       app.vu_set(fx, idx, { noswitch = not vu.noswitch })
     end
     if ImGui.BeginMenu(ctx, "0 VU =") then
@@ -3594,7 +3599,7 @@ local function control_menu()
       end
       ImGui.EndMenu(ctx)
     end
-    if ImGui.MenuItem(ctx, "Peak lamp", nil, vu.peak ~= false) then app.vu_set(fx, idx, { peak = vu.peak == false }) end
+    if not pic and ImGui.MenuItem(ctx, "Peak lamp", nil, vu.peak ~= false) then app.vu_set(fx, idx, { peak = vu.peak == false }) end
     if not locked then
       ImGui.Separator(ctx)
       if ImGui.MenuItem(ctx, "Remove from panel") then
@@ -3712,6 +3717,8 @@ local function control_menu()
             local l = commit()
             local lc = l.controls[idx]
             if lc.type ~= "combo" then lc.invert = nil end
+            -- (a knob's, a button's or a step button's picture isn't a row's)
+            if d[1] ~= "step" and not (lc.type == "combo" and lc.buttons and lc.buttons ~= "step") then lc.img = nil end
             lc.type, lc.buttons, lc.nbtn = "combo", d[1], n
             if found then l.steps = l.steps or {}; l.steps[c.param] = n end
             M.set(key, l); M.save()

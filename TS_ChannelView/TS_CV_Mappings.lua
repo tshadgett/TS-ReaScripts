@@ -198,7 +198,8 @@
   or gr; look classic, dark, analogue, amber, warm or bar; face its look's
   own (left out), panel, or #RRGGBB; buttons the switch's style (a button style; left
   out: flat); stereo st (two meters, left and right; left out: one); hide
-  (no In / Out / GR buttons).
+  (no In / Out / GR buttons). Look picture: a faceplate's own meter, its
+  needle or lights drawn live over the plate's picture (VuPic<n>, M.vu_pic_of).
   An "image" control (Ctl<n>=-1|image|0|) is a picture anywhere on the
   grid, behind the controls, Pic<n>=<file>|<fit, stretch, crop, tile or
   edges>|<edges kept, px>|<opacity %>|<corners, px>.
@@ -426,9 +427,114 @@ M.ACTS = { trim_auto = "Auto", trim_listen = "Listen" }
 -- Trailing empty fields are left off.
 M.VU_SHOWS = { "in", "out", "gr" }
 M.VU_LOOKS = { "classic", "dark", "analogue", "amber", "warm", "bar" }
+-- Knobs a plugin links inside itself (Linked=<attribute>=<value>|<a>:<b>,
+-- <a>:<b>r,...): while the attribute in its saved state has that value,
+-- turning parameter a turns b with it, and b a (r: the other way). Some
+-- plugins stop telling REAPER about the second knob during a drag, so
+-- ChannelView sets it too (TS_CV_Taps TP.follow_link).
+function M.linked_of(v)
+  v = U.trim(v or "")
+  local attr, val, knobs = v:match("^([%w_]+)=([^|]*)|(.+)$")
+  if not attr then return nil end
+  local with = {}
+  for a, b, r in knobs:gmatch("(%d+):(%d+)(r?)") do
+    a, b = tonumber(a), tonumber(b)
+    with[a], with[b] = { b, r == "r" }, { a, r == "r" }
+  end
+  if not next(with) then return nil end
+  return { line = v, attr = attr, val = val, with = with }
+end
+
+-- The "picture" look: a faceplate's own meter made live (VuPic<n>):
+--   needle|<pivot x>,<y>,<from>,<to>|<thick at the pivot>,<at the tip>|#ink|
+--     <dB>:<degrees>,...|<channel>|<hub x>,<y>,<radius>
+--     a needle over the plate's printed scale: px at 1x from the control's
+--     corner, degrees clockwise from upright; its hub (if any) covers it
+--   lights|<dB>,<dB>,...|<channel>
+--     a strip (Img<n>) of a frame for none lit, one lit, two ...; each
+--     light comes on at its dB (reduction, or level against 0 VU)
+-- <channel> 1 or 2: the left or right level alone. A last field
+-- p<param>:<src>,<src>,... has it show what the plugin's own meter switch
+-- (that parameter, its choices in order) says. A field "peak" has a level
+-- read its peak, not its RMS (a peak meter's lights). A needle's gain reduction
+-- reads down from 0, as on the hardware.
+function M.vu_pic_of(v)
+  v = U.trim(v or "")
+  if v == "" then return nil end
+  local f = {}
+  for x in (v .. "|"):gmatch("([^|]*)|") do f[#f + 1] = U.trim(x) end
+  local function nums(s)
+    local t = {}
+    for x in (s or ""):gmatch("[^,]+") do t[#t + 1] = tonumber(x) end
+    return t
+  end
+  local o = { line = v, kind = f[1] }
+  if f[1] == "lights" then
+    o.at = nums(f[2])
+    if #o.at < 1 then return nil end
+    o.ch = tonumber(f[3])
+  elseif f[1] == "needle" then
+    local a, w = nums(f[2]), nums(f[3])
+    if #a < 4 then return nil end
+    o.px, o.py, o.r0, o.r1 = a[1], a[2], a[3], a[4]
+    o.w0, o.w1 = w[1] or 1, w[2] or w[1] or 1
+    local ink = (f[4] or ""):match("^#(%x%x%x%x%x%x)$")
+    o.ink = ((ink and tonumber(ink, 16) or 0x202020) << 8) | 0xff
+    o.map = {}
+    for d, g in (f[5] or ""):gmatch("([%-%d%.]+):([%-%d%.]+)") do
+      if tonumber(d) and tonumber(g) then o.map[#o.map + 1] = { tonumber(d), tonumber(g) } end
+    end
+    if #o.map < 2 then return nil end
+    table.sort(o.map, function(p, q) return p[1] < q[1] end)
+    o.ch = tonumber(f[6])
+    local hb = nums(f[7])
+    if #hb == 3 then o.hub = hb end
+  else
+    return nil
+  end
+  if o.ch ~= 1 and o.ch ~= 2 then o.ch = nil end
+  for k = 3, #f do
+    if f[k] == "peak" then o.peak = true end
+    -- g<param>:<dB>: a level after the plugin's own gain knob: that much
+    -- more than the probe's, less what the knob read when 0 VU was set
+    local g, g0 = f[k]:match("^g(%d+):(%-?[%d%.]+)$")
+    if g then o.gain, o.gain0 = tonumber(g), tonumber(g0) end
+    -- o<param>:<dB>,<dB>,...: and what each choice of a selector adds
+    local op, ol = f[k]:match("^o(%d+):(.+)$")
+    if op then
+      local t = nums(ol)
+      if #t > 1 then o.offp, o.offs = tonumber(op), t end
+    end
+    -- x<param>:<at>:<dB>,<at>:<dB>,...: a level before the plugin's output
+    -- knob: what that knob adds at each position, taken off the probe's
+    local xp, xl = f[k]:match("^x(%d+):(.+)$")
+    if xp then
+      local t = {}
+      for a, b in xl:gmatch("(%-?[%d%.]+):(%-?[%d%.]+)") do t[#t + 1] = { tonumber(a), tonumber(b) } end
+      if #t > 1 then o.offg, o.offlaw = tonumber(xp), t end
+    end
+    -- vu<s>,<s>,<n>: as quick as a real VU: the averaging's time, the
+    -- needle's own, and how far a peaky sound reads under its RMS (over, when negative)
+    local v1, v2, v3 = f[k]:match("^vu([%d%.]+),([%d%.]+),(%-?[%d%.]+)$")
+    if v1 then o.quick = { tonumber(v1), tonumber(v2), tonumber(v3) } end
+    -- fall<seconds>: how slowly it falls back
+    local fl = f[k]:match("^fall([%d%.]+)$")
+    if fl then o.fall = tonumber(fl) end
+    local p, list = f[k]:match("^p(%d+):(.+)$")
+    if p then
+      local srcs = {}
+      for s in list:gmatch("[^,]+") do
+        s = U.trim(s)
+        if s == "in" or s == "out" or s == "gr" then srcs[#srcs + 1] = s end
+      end
+      if #srcs > 1 then o.follow, o.srcs = tonumber(p), srcs end
+    end
+  end
+  return o
+end
 M.VU_REFS = { -24, -20, -18, -14, -12 }
 local VU_SHOW_OK = { ["in"] = true, out = true, gr = true }
-local VU_LOOK_OK = { classic = true, dark = true, analogue = true, amber = true, warm = true, bar = true }
+local VU_LOOK_OK = { classic = true, dark = true, analogue = true, amber = true, warm = true, bar = true, picture = true }
 function M.vu_default() return { src = "in", look = "classic", ref = -18, peak = true } end
 function M.vu_of(v)
   local d = M.vu_default()
@@ -487,7 +593,7 @@ end
 function M.vu_copy(vu)
   if not vu then return nil end
   return { src = vu.src, look = vu.look, ref = vu.ref, peak = vu.peak, face = vu.face, bstyle = vu.bstyle,
-           stereo = vu.stereo, noswitch = vu.noswitch }
+           stereo = vu.stereo, noswitch = vu.noswitch, pic = vu.pic }
 end
 -- Whether a layout has a visualiser of `kind` ("drive", "harm", "scurve":
 -- it wants the plugin's levels).
@@ -505,6 +611,10 @@ function M.has_vu(layout, what)
     if c.type == "vu" then
       local src = (c.vu and c.vu.src) or "in"
       if (what == "gr") == (src == "gr") then return true end
+      -- (one that follows the plugin's meter switch may show any of these)
+      for _, s in ipairs(c.vu and c.vu.pic and c.vu.pic.srcs or {}) do
+        if (what == "gr") == (s == "gr") then return true end
+      end
     end
   end
   return false
@@ -672,6 +782,8 @@ function M.img_of(v)
   im.keep = flags:find("k") ~= nil or nil
   -- (a concentric knob's inner: matched to the outer, drawn its size)
   im.pair = flags:find("m") ~= nil or nil
+  -- (d: the value inside it in dark ink, for a see-through picture on a light plate)
+  im.dark = flags:find("d") ~= nil or nil
   if parts[8] and parts[8] ~= "" and not parts[8]:find("[/\\]") then im.file2 = parts[8] end
   return im
 end
@@ -681,7 +793,7 @@ function M.img_line(im)
     im.hi and "hi" or "lo", tostring(im.size or 0),
     (im.arc and "a" or "") .. (im.nums and "n" or "") .. (im.ring and "r" or "")
       .. ((im.shadow == "tall" and "t") or (im.shadow == "normal" and "s") or "") .. (im.keep and "k" or "")
-      .. (im.pair and "m" or ""),
+      .. (im.pair and "m" or "") .. (im.dark and "d" or ""),
     im.file2 or "" }, "|")
 end
 function M.copy_img(im)
@@ -2580,6 +2692,8 @@ local function parse_section(sect)
         type    = t,
         bipolar = (f & 1) ~= 0,
         invert  = (f & 2) ~= 0,
+        -- Taper<n>: a dial whose places aren't its parameter's (place = parameter ^ taper)
+        taper   = M.taper_of(sect["Taper" .. i]),
         no_rule = (f & 4) ~= 0,
         live    = (f & 8) ~= 0,
         noname  = ((f & 128) ~= 0) or nil,
@@ -2616,7 +2730,7 @@ local function parse_section(sect)
         corners = corners_of(sect["Corners" .. i]),
         grad    = (t == "section" or t == "divider") and M.grad_of(sect["Grad" .. i]) or nil,
         look    = (t == "knob" or t == "stepped" or t == "dual") and KP.decode(sect["Look" .. i]) or nil,
-        img     = (t == "knob" or t == "stepped" or t == "toggle" or t == "combo" or t == "fader" or t == "dual")
+        img     = (t == "knob" or t == "stepped" or t == "toggle" or t == "combo" or t == "fader" or t == "dual" or t == "vu")
                   and M.img_of(sect["Img" .. i]) or nil,
         -- a concentric knob's inner knob's own picture
         img2    = (t == "dual") and M.img_of(sect["ImgIn" .. i]) or nil,
@@ -2655,6 +2769,14 @@ local function parse_section(sect)
         -- an EQ curve's own bands, a visualiser's roles (Vis<n>...)
         vis     = (t == "curve" or t == "vis") and M.vis_of(sect, i) or nil,
       }
+      -- (a picture meter's: its needle or lights)
+      do
+        local cv = controls[#controls]
+        if cv.vu then
+          cv.vu.pic = M.vu_pic_of(sect["VuPic" .. i])
+          if cv.vu.look == "picture" and not cv.vu.pic then cv.vu.look = "classic" end
+        end
+      end
       -- a virtual selector shown as chips: one for each of its choices
       do
         local cc = controls[#controls]
@@ -2669,6 +2791,8 @@ local function parse_section(sect)
       if t == "combo" then
         local cc = controls[#controls]
         cc.size = combo_width_of(sect["Size" .. i])
+          -- (small: its setting in the small type)
+          or (U.trim(sect["Size" .. i] or "") == "small" and "small" or nil)
         if cc.buttons == "step" then
           local ledn, litp, nobtn
           cc.leds, ledn, cc.upto, litp, nobtn = step_of(sect["Buttons" .. i])
@@ -2701,6 +2825,7 @@ local function parse_section(sect)
            gainlaw = next(gainlaw) and gainlaw or nil,
            gainrole = next(gainrole) and gainrole or nil,
            gaincheck = (U.trim(sect.GainCheck or "") == "1") or nil,
+           linked = M.linked_of(sect.Linked),
            choice_names = next(choice_names) and choice_names or nil,
            choice_folders = next(choice_folders) and choice_folders or nil,
            choice_by = next(choice_by) and choice_by or nil,
@@ -2825,6 +2950,7 @@ local function serialize(layout)
   end
   for p, r in pairs(layout.gainrole or {}) do out["GainRole" .. p] = r end
   if layout.gaincheck then out.GainCheck = "1" end
+  if layout.linked then out.Linked = layout.linked.line end
   for p, map in pairs(layout.choice_names or {}) do
     local line = M.choices_line(map)
     if line then out["Choices" .. p] = line end
@@ -2870,7 +2996,9 @@ local function serialize(layout)
     if c.type == "xy" then
       if pad_size_of(c.size) then out["Size" .. (i - 1)] = pad_size_of(c.size) end
     elseif c.type == "combo" then
-      if combo_width_of(c.size) then out["Size" .. (i - 1)] = combo_width_of(c.size) end
+      if combo_width_of(c.size) then out["Size" .. (i - 1)] = combo_width_of(c.size)
+      -- (small: its setting in the small type)
+      elseif c.size == "small" then out["Size" .. (i - 1)] = "small" end
     elseif size_of(c.size) and not (c.type == "dual" and c.size == "small") then
       out["Size" .. (i - 1)] = c.size
     end
@@ -2879,6 +3007,7 @@ local function serialize(layout)
     end
     if shape_line(c) then out["Shape" .. (i - 1)] = shape_line(c) end
     if back_of(c.back) then out["Back" .. (i - 1)] = back_of(c.back) end
+    if c.taper then out["Taper" .. (i - 1)] = ("%g"):format(c.taper) end
     if c.type == "combo" and C.plate_key(c.boxc) then out["BoxCol" .. (i - 1)] = C.plate_key(c.boxc) end
     -- the grain of its background, or a divider's section, when it has one
     local styled = back_of(c.back) or ((c.type == "divider" or c.type == "section") and (c.style == "inset" or c.style == "plate"))
@@ -2916,12 +3045,15 @@ local function serialize(layout)
     end
     if c.arcc and (c.type == "knob" or c.type == "stepped") then out["ArcCol" .. (i - 1)] = c.arcc end
     if c.img and (c.type == "knob" or c.type == "stepped" or c.type == "toggle" or c.type == nil or c.type == "dual"
-                  or c.type == "fader" or (c.type == "combo" and c.buttons == "step")) then
+                  or c.type == "fader" or c.type == "vu" or (c.type == "combo" and c.buttons)) then
       out["Img" .. (i - 1)] = M.img_line(c.img)
     end
     if c.img2 and c.type == "dual" then out["ImgIn" .. (i - 1)] = M.img_line(c.img2) end
     if c.lamp and M.LAMPS[c.lamp] then out["Lamp" .. (i - 1)] = c.lamp end
-    if c.type == "vu" then out["Vu" .. (i - 1)] = M.vu_line(c.vu) end
+    if c.type == "vu" then
+      out["Vu" .. (i - 1)] = M.vu_line(c.vu)
+      if c.vu and c.vu.pic then out["VuPic" .. (i - 1)] = c.vu.pic.line end
+    end
     if c.type == "act" and M.ACTS[c.act or ""] then out["Act" .. (i - 1)] = c.act end
     if c.type == "curve" or c.type == "vis" then M.vis_lines(c.vis, i - 1, out) end
     if c.show and c.type ~= "page" and c.type ~= "section" then out["Show" .. (i - 1)] = M.show_line(c.show) end
@@ -3852,6 +3984,10 @@ end
 -- nor "=" in yours (the plugin's text is split off at the last "=").
 local function clean_choice(t) return U.trim((tostring(t or ""):gsub("[|\r\n]", " "))) end
 
+function M.taper_of(v)
+  local k = tonumber(v or "")
+  return (k and k >= 0.05 and k <= 20 and k ~= 1) and k or nil
+end
 function M.choices_of_line(v)
   local map, any = {}, false
   for item in ((v or "") .. "|"):gmatch("([^|]*)|") do
@@ -4011,7 +4147,9 @@ function M.choice_list(key, param, list, track, addr)
       ne.text = n or e.text
       ne.raw = e.raw or e.text      -- the plugin's own text (its colour is kept by it)
       ne.folder = f
-      out[#out + 1] = ne
+      -- two in a row given the same name are one choice, at the later place
+      if n and #out > 0 and out[#out].text == n and out[#out].raw then out[#out] = ne
+      else out[#out + 1] = ne end
     else
       out[#out + 1] = e
     end
@@ -4587,7 +4725,7 @@ function M.copy(layout)
   end
   for i, c in ipairs(layout.controls or {}) do
     out.controls[i] = { param = c.param, type = c.type, bipolar = c.bipolar,
-                        invert = c.invert, no_rule = c.no_rule, live = c.live, noname = c.noname, vin = c.vin, noframe = c.noframe,
+                        invert = c.invert, taper = c.taper, no_rule = c.no_rule, live = c.live, noname = c.noname, vin = c.vin, noframe = c.noframe,
                         layer = c.layer, anchor = c.anchor, anchor_x = c.anchor_x, grad = M.grad_copy(c.grad),
                         label = c.label, style = c.style, cap = c.cap, size = c.size,
                         buttons = c.buttons, nbtn = c.nbtn, back = c.back, boxc = c.boxc, brush = c.brush,
@@ -4653,6 +4791,7 @@ function M.copy(layout)
     for p, rg in pairs(layout.ranges) do out.ranges[p] = { lo = rg.lo, hi = rg.hi, unit = rg.unit, curve = rg.curve, only = rg.only } end
   end
   out.gaincheck = layout.gaincheck
+  out.linked = layout.linked
   if layout.gainrole then
     out.gainrole = {}
     for p, r in pairs(layout.gainrole) do out.gainrole[p] = r end

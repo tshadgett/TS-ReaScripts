@@ -1,5 +1,43 @@
 # ChannelView — changelog
 
+## 4.20.0 — faceplates that work like the hardware
+
+### ChannelView
+
+- **Tabs** share the strip's whole width, their names centred.
+- **More than eight plugins to measure on a track:** the ones switched on
+  are measured first, so a bypassed plugin no longer takes the place of
+  one further down the chain.
+- **Linked knobs:** a layout can name knobs the plugin links inside
+  itself (left and right, input and output), so turning one moves its
+  partner here too while the plugin's link is on.
+- **Knobs that match the dial:** a layout can give a knob the plugin's own
+  taper, so it points where the plugin's does.
+- **Dropdowns:** two choices in a row given the same name are one, and a
+  layout can have a dropdown's text in small type.
+- **TS_TrackProbe 2.11.0**, the same as Track Analyser's.
+
+### ChannelView Pro
+
+- **A faceplate's own meters, live.** A layout can put a needle or a row of
+  lights over the meter printed on its faceplate picture: input, output or
+  gain reduction, left or right, on the plate's own scale, as quick as the
+  plugin's. It can follow the plugin's own meter switch.
+- **Faceplate pictures line up.** An image on the *Behind* layer fills its
+  place to the edge, so what's printed on it sits under the controls. One
+  you've placed already is drawn 4 px larger on each side.
+- **Step buttons** can have a picture for each choice (Style ▸ *Image...*,
+  a strip with a frame for each). With no lamps, the picture fills the
+  button's place. A two-frame strip on a two-choice button with no lamps
+  shows the choice; beside lamps it is still Off and On.
+- **Rows of buttons** in a layout can have pictures of their own.
+- **Picture knobs:** the value inside can be in dark ink, for light plates.
+- **Desk & Tape:** Riverflux RF-A80, RF-37 and RF-AT12 tape machines.
+- **Web page:** shows the faceplate meters, the pictures on step buttons and
+  rows of buttons, and faceplates to the edge.
+- **Fixed:** panels with very many pictures stopped with "exceeded maximum
+  object attachment limit".
+
 ## 4.15.0 — the rack's track menu, sends mode, own GUI by default
 
 ### ChannelView Pro

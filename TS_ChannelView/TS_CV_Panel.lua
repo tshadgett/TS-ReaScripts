@@ -3208,10 +3208,16 @@ local function draw_tab_strip(ctx, dl, x, y, w, fx, pages, cur, req)
   strip_measured[tab_strip_key(pages)] = need
   local tx = x + C.PANEL_PAD
   local open_x1, open_x2
+  -- the tabs share the strip's whole width (each its name's width at
+  -- least; when the names don't fit that way, each just its own)
+  local even = (w - C.PANEL_PAD * 2 - TAB_GAP * (#pages - 1)) / math.max(1, #pages)
+  for _, pg in ipairs(pages) do
+    if ImGui.CalcTextSize(ctx, P.page_label(pg)) + TAB_PAD_X * 2 > even then even = nil break end
+  end
   for i, pg in ipairs(pages) do
     local label = P.page_label(pg)
     local tw, th = ImGui.CalcTextSize(ctx, label)
-    local bw = tw + TAB_PAD_X * 2
+    local bw = even or (tw + TAB_PAD_X * 2)
     local on = (i == cur)
     local x1, y1, x2, y2 = tx, y + (on and 2 or 4), tx + bw, y + h
     rects[i] = { x1, y1, x2, y2 }
@@ -3233,7 +3239,7 @@ local function draw_tab_strip(ctx, dl, x, y, w, fx, pages, cur, req)
     local stripe = W.cap_col(pg.cap) or C.COL.accent
     if not on then stripe = U.with_alpha(stripe, 0xa0) end
     ImGui.DrawList_AddRectFilled(dl, x1 + 4, y1 + 2, x2 - 4, y1 + 4, stripe, 1.0)
-    ImGui.DrawList_AddText(dl, x1 + TAB_PAD_X, y1 + (y2 - y1 - th) * 0.5 + 1.5,
+    ImGui.DrawList_AddText(dl, x1 + (bw - tw) * 0.5, y1 + (y2 - y1 - th) * 0.5 + 1.5,
       on and C.COL.header_text or C.COL.label, label)
     if on then open_x1, open_x2 = x1, x2 end
     tx = x2 + TAB_GAP
@@ -3448,7 +3454,10 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
   for _, im in ipairs(lay.images or {}) do if im.by.layer == "back" then behind = true break end end
   for _, cu in ipairs(lay.curves or {}) do if cu.by.layer == "back" then behind = true break end end
   if behind then
-    local m = C.CTL_MARGIN
+    -- (a picture behind the rest is a faceplate: its place to the pixel,
+    -- not in from the cells' edges, so what's printed on it lines up with
+    -- the controls placed over it)
+    local m = 0
     for _, im in ipairs(FN and FN.draw_pic and lay.images or {}) do
       if im.by.layer == "back" then
         FN.draw_pic(ctx, dl, im.by.pic, gx0 + im.x + m, gy0 + im.y + m, gx0 + im.x + im.w - m, gy0 + im.y + im.h - m)
@@ -3707,6 +3716,10 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
       if link then raw = MD.live(track, link)
       else raw = reaper.TrackFX_GetParamNormalized(track, fx.addr, p) or 0 end
       local value    = rev and (1 - raw) or raw
+      -- Taper<n>: how the plugin's own dial is turned against its parameter
+      -- (place on the dial = parameter ^ taper)
+      local taper    = ctl.taper and (ctl.type == "knob" or ctl.type == "fader") and ctl.taper or nil
+      if taper then value = math.max(0, value) ^ taper end
       local function make_ring(lk, rv, pp)
         local lo, hi = MD.span(lk, track)
         local live = MD.live(track, lk)
@@ -3874,6 +3887,7 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
             mod         = modded,
             style       = ctl.style,
             box         = P.box_col(ctl),
+            small_text  = ctl.size == "small" or nil,
             -- its text in the current choice's colour, else the control's
             ink         = W.lit_col(M.choice_col(ctl, said_raw)) or W.lit_col(ctl.cap),
             ink_of      = ctl.ccols and function(sv) return W.lit_col(M.choice_col(ctl, sv.raw or sv.text)) end or nil })
@@ -4002,17 +4016,22 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
       if act and act.double_click then
         local d = U.param_default(track, fx.addr, p)
         nv, changed = rev and (1 - d) or d, true
+        if taper then nv = nv ^ taper end
       end
       -- Ctrl+click (Cmd on a Mac) a knob or fader: a value typed in
       if ctl.type == "knob" or ctl.type == "stepped" or ctl.type == "fader" then
         local typed = W.type_box(ctx, id, act and act.type_in, label, shown)
         local tn = typed and require("TS_CV_Units").typed_norm(track, fx.addr, p, typed)
-        if tn then nv, changed = rev and (1 - tn) or tn, true end
+        if tn then
+          nv, changed = rev and (1 - tn) or tn, true
+          if taper then nv = nv ^ taper end
+        end
       end
       if changed then
+        if taper then nv = math.max(0, nv) ^ (1 / taper) end
         local pv = rev and (1 - nv) or nv
         if link then MD.shift_link(track, link, pv - raw)
-        else reaper.TrackFX_SetParamNormalized(track, fx.addr, p, pv) end
+        else reaper.TrackFX_SetParamNormalized(track, fx.addr, p, pv); TP.follow_link(track, fx.addr, p) end
         -- A measured plugin relearns its zero point when it's changed (not
         -- for its make-up, which the probe follows).
         TP.touched(track, fx.guid, p)

@@ -1132,8 +1132,9 @@ aren't installed are listed greyed out.
 **Tape.** Multitrack style: a machine on every channel, as if each track
 had been recorded to it. Machines: **Softube Tape** and **Dirty Tape**,
 **Waves J37** and **Kramer Master Tape**, **IK Tape Machine 24, 80, 440
-and 99**, **UADx Studer A800**, **Ampex ATR-102** and **Oxide**, and
-**u-he Satin**. Machines that aren't installed are listed greyed out.
+and 99**, **UADx Studer A800**, **Ampex ATR-102** and **Oxide**,
+**u-he Satin**, and **Riverflux RF-A80**, **RF-37** and **RF-AT12**.
+Machines that aren't installed are listed greyed out.
 
 - **The mix.** *Machine*, *Position* (before the console's channel stage,
   or after it), *Speed* and *Tape* where the machine has them, *Noise* and
@@ -1774,7 +1775,9 @@ becomes one as it opens, arranged as it was (**Undo** puts it back).
   pictures** (one click puts one on, with its settings; drag to move,
   right-click to rename, the x takes it away) or **Browse...**; how it
   fills its place (**Fit**, **Stretch**, **Fill**, **Tile** or **Edges**
-  kept), **Opacity** and **Rounded corners**. The web page shows it too.
+  kept), **Opacity** and **Rounded corners**. The web page shows it too. With **Layer**
+  on *Behind* it fills its place to the edge, so a faceplate lines up with
+  the controls over it.
 - **Visualisers** draw a part of a canvas in a place on the grid, from a
   few of the plugin's controls, on the panel's colour (*Colours ▸
   Background* gives one its own). Dropped on the grid, one finds its
@@ -1815,7 +1818,9 @@ becomes one as it opens, arranged as it was (**Undo** puts it back).
     from behind) or *Bar*. **Face**: its look's own, the panel's, or a
     colour. **Buttons**: the In / Out / GR buttons' style, or *Hide
     buttons*. **Stereo**: two meters, left and right (GR stays one). A
-    peak lamp lights at -1 dBFS.
+    peak lamp lights at -1 dBFS. A layout made with a faceplate can have
+    the **faceplate's own** meter instead: its printed scale stays on the
+    picture, and only the needle, or the lights, move over it.
 
   The meters, Spectrum, Threshold, Frequency range and Width are measured by the
   TS_TrackProbe pair (Width and the stereo VU need TS_TrackProbe 2.4.0:
@@ -1873,8 +1878,9 @@ or following ChannelView's).
   It's guessed from the settings' names, and Edit layout sets it: the
   LEDs, and a lamp for each setting and LED to click. Its Style
   is a button's, or a *Lamp button*, *Round button* or *Jewel lamp*, or
-  pictures of your own (Style ▸ *Image...*: Off, and On); it lights, or
-  shows On, while it's held down, as a momentary button does. For 2
+  pictures of your own (Style ▸ *Image...*: Off, and On, or a frame for
+  each choice); it lights, or shows On, while it's held down, as a
+  momentary button does. For 2
   to 16 choices; the editor has the same, and the web page shows it.
 - **Wide dropdowns.** Right-click a dropdown ▸ Look ▸ *Width*: one to
   four cells. A wide one has arrows each side that step back and forward
@@ -2505,7 +2511,9 @@ panel's **=** menu ▸ **Faceplate** to change the panel behind it.
   the highest. *Size*: smaller, fitting the dial, or larger. The value
   arc, the numbers round it and the modulation ring can be drawn over it.
   A button's Style ▸ **Image...** takes a strip of two frames (Off, then
-  On) or a picture for each. A concentric knob's Style has **Outer
+  On) or a picture for each. A button that steps through its choices can
+  have a strip with a frame for each choice; with its lamps set to none,
+  the picture fills its place. A concentric knob's Style has **Outer
   image...** and **Inner image...**: the ring as a picture, the inner knob
   as another, or either one alone with the other drawn; **Matched to the
   outer** is for an inner picture made at the outer's size, the knob in
