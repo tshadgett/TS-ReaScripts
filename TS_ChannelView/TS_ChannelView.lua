@@ -1,9 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.15.0
+-- @version 4.20.0
 -- @changelog
---  Pro: the rack's track menu (lock to any track, or its sends as tabs),
---  and plugins' own GUI by default (Options > Panels). See the CHANGELOG.
+--  Full-width tabs, knobs a plugin links moved together, switched-on
+--  plugins measured first. Pro: live meters on faceplates, step buttons
+--  with a picture for each choice, three more tape machines. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
