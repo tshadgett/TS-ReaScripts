@@ -1388,6 +1388,31 @@ do
       for i = 0, 200 do lv = VUp.quick_level("t", -20 + (i % 2) * 1e-9, -17, i * 0.03, { 0.08, 0.09, 0 }) end
       check("vu picture: a steady level as the probe has it", math.floor(lv * 10 + 0.5) / 10, -20.0)
     end
+    -- n<reported>:<dB>: a plugin whose own reduction is on a scale of its own
+    local ol = "lights|1,3||n0:0,1:2,5:10"
+    local po = M.vu_pic_of(ol)
+    check("vu picture: the plugin's own reduction scale", po.line == ol and #po.own .. " " .. po.own[2][1] .. ":" .. po.own[2][2], "3 1:2")
+    check("vu picture: a scale of one point, none", tostring(M.vu_pic_of("lights|1,3||n0:0").own), "nil")
+    if okp and VUp.pic_gr then
+      local Tm, TPm = require("TS_CV_FXTree"), require("TS_CV_Taps")
+      local was = { Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading }
+      local native, est, on = true, false, true
+      Tm.gain_reduction = function() return -3 end
+      Tm.reports_gr = function() return true end
+      Tm.reports_gr_natively = function() return native end
+      Tm.gr_estimated = function() return est end
+      Tm.get_enabled = function() return on end
+      Tm.guid_at = function() return "{G}" end
+      TPm.reading = function() return 4 end
+      local function rd(pic) return ("%.1f"):format((VUp.pic_gr("tr", { addr = 0, guid = "{G}", name = "x" }, pic))) end
+      check("vu picture: a reported figure read back to dB", rd(po), "6.0")
+      check("vu picture: with no scale, as reported", rd(M.vu_pic_of("lights|1,3|")), "-3.0")
+      est = true
+      check("vu picture: a measured figure isn't scaled", rd(po), "-3.0")
+      native = false
+      check("vu picture: nor one the probe reads", rd(po), "4.0")
+      Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading = table.unpack(was, 1, 7)
+    end
     M.remove("PicPlug"); M.save()
   end
   check("vu: wants gain reduction", tostring(M.has_vu(l, "gr")) .. " " .. tostring(M.has_vu(l, "lvl")), "true true")

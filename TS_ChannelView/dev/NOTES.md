@@ -772,6 +772,9 @@ the reading less the Vu line's 0 VU. Further fields, in any order:
 - `vu<avg s>,<needle s>,<n>`: quicker than the probe's 300 ms average
   (VU.quick_level works the level between two readings back out of it).
 - `fall<s>`: how slowly lights go out.
+- `n<reported>:<dB>,...`: the gain reduction the plugin reports is on a scale
+  of its own; what each figure is in real dB, lowest first. A figure the
+  probe measured is left alone.
 
 GR skips T.gain_reduction's peak hold (VU.pic_gr), which reads well over a
 plugin's own meter on each hit.

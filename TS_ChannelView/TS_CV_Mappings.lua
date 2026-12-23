@@ -513,6 +513,15 @@ function M.vu_pic_of(v)
       for a, b in xl:gmatch("(%-?[%d%.]+):(%-?[%d%.]+)") do t[#t + 1] = { tonumber(a), tonumber(b) } end
       if #t > 1 then o.offg, o.offlaw = tonumber(xp), t end
     end
+    -- n<reported>:<dB>,<reported>:<dB>,...: the gain reduction the plugin
+    -- reports is on a scale of its own: what each figure is in real dB. Only
+    -- for the reported figure; a measured one is in dB already
+    local nl = f[k]:match("^n(%-?[%d%.]+:.+)$")
+    if nl then
+      local t = {}
+      for a, b in nl:gmatch("(%-?[%d%.]+):(%-?[%d%.]+)") do t[#t + 1] = { tonumber(a), tonumber(b) } end
+      if #t > 1 then o.own = t end
+    end
     -- vu<s>,<s>,<n>: as quick as a real VU: the averaging's time, the
     -- needle's own, and how far a peaky sound reads under its RMS (over, when negative)
     local v1, v2, v3 = f[k]:match("^vu([%d%.]+),([%d%.]+),(%-?[%d%.]+)$")

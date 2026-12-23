@@ -22,7 +22,9 @@
 - **A faceplate's own meters, live.** A layout can put a needle or a row of
   lights over the meter printed on its faceplate picture: input, output or
   gain reduction, left or right, on the plate's own scale, as quick as the
-  plugin's. It can follow the plugin's own meter switch.
+  plugin's. It can follow the plugin's own meter switch. A layout
+  can also correct a plugin that reports its gain reduction on a scale of
+  its own.
 - **Faceplate pictures line up.** An image on the *Behind* layer fills its
   place to the edge, so what's printed on it sits under the controls. One
   you've placed already is drawn 4 px larger on each side.
