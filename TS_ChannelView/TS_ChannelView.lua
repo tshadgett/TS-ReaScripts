@@ -1,10 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.20.0
+-- @version 4.21.0
 -- @changelog
---  Full-width tabs, knobs a plugin links moved together, switched-on
---  plugins measured first. Pro: live meters on faceplates, step buttons
---  with a picture for each choice, three more tape machines. See the CHANGELOG.
+--  Dials over part of a parameter, picture faders that keep up with the
+--  mouse. Pro: gain change meters, and picture memory kept in bounds. See
+--  the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
