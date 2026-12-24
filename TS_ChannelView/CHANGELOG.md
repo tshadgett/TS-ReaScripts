@@ -10,6 +10,9 @@
 - **Picture faders:** a layout can say how far the cap in the picture
   travels, so it keeps up with the mouse.
 - **Values inside knobs:** "2.5 k" and "2.5 k Hz" now read 2.5k.
+- **Fixed:** a plugin put in the place of the last TS_TrackProbe could have
+  a parameter changed, if a measured plugin's knob was turned within half a
+  second.
 
 ### ChannelView Pro
 

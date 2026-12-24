@@ -9392,8 +9392,19 @@ do
     check("probe link: a move is reported", moved and #moved, 1)
     check("probe link: names follow", gm[b8] .. " " .. gm[b8 + 1], "1 " .. (0x2000015 + 1))
     check("probe link: off the old block", gm[b5] .. " " .. gm[b5 + 1] .. " " .. gm[b5 + 8], "0 0 0")
+    fxn[100] = "JS: TS_TrackProbe"
     PLx.set(tr, 100, "lag", 2, 64)            -- an old probe: its slider
     check("probe link: old probe's slider", prm["100:7"], 64)
+    -- another plugin with as many parameters isn't an old probe
+    reaper.TrackFX_GetNumParams = function() return 57 end
+    fxn[101] = "VST3: bx_townhouse"
+    PLx.set_publish(tr, 101, "post", true); PLx.set(tr, 101, "rst", 1, 5); PLx.set_compare(tr, 101, true)
+    PLx.set_vis_slot(tr, 101, "post", 2); PLx.name(tr, 101, 101)
+    check("probe link: another plugin's parameters left alone", tostring(prm["101:1"]) .. tostring(prm["101:10"]) .. tostring(prm["101:0"]) .. tostring(prm["101:4"]), "nilnilnilnil")
+    fxn[102] = "My probe"; cfgs = { fx_ident = "TS_TrackAnalyser/TS_TrackProbe.jsfx" }
+    check("probe link: a renamed old probe is still one", tostring(PLx.is_legacy(tr, 102)), "true")
+    cfgs = {}
+    reaper.TrackFX_GetNumParams = function(_, a) return a == 100 and 57 or 3 end
     check("probe link: new probe readings", (function() gm[b8 + 64 + 1] = 4.5; return PLx.get(tr, 0, "gr", 2) end)(), 4.5)
     PLx.forget(tr)
     reaper.GetMediaTrackInfo_Value, reaper.GetTrackGUID, reaper.gmem_read, reaper.gmem_write,

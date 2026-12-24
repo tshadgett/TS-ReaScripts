@@ -14,7 +14,7 @@
   after an update the old one is still there until the project is
   reopened. So every read and write here asks which it is talking to: a
   probe with more than REAPER's own three parameters (Bypass, Wet, Delta)
-  is the old one, and gets its sliders.
+  is the old one, and gets its sliders. Nothing but a probe ever does.
 
   WHICH PROBE IS WHICH. The old probe keeps its role (pre, post,
   comparison) in a slider. The new one finds its place in the chain with
@@ -112,7 +112,23 @@ function PL.block(tr)
   return PL.BASE + (i + 1) * PL.STRIDE
 end
 
--- Old (sliders) or new (gmem)? Cached per instance.
+-- Whether what's at `fx` is a probe, renamed or not. An address a script
+-- remembers can be another plugin's by now: one added in front of the
+-- probe takes its place.
+local PROBE = "TS_TrackProbe"
+local function is_probe(tr, fx)
+  local ok, n = reaper.TrackFX_GetFXName(tr, fx, "")
+  if ok and n and n:find(PROBE, 1, true) then return true end
+  for _, k in ipairs({ "fx_name", "fx_ident" }) do
+    local kok, v = reaper.TrackFX_GetNamedConfigParm(tr, fx, k)
+    if kok and v and v:find(PROBE, 1, true) then return true end
+  end
+  return false
+end
+
+-- Old (sliders) or new (gmem)? Cached per instance. Only a probe is old:
+-- any other plugin has more than three parameters too, and they aren't
+-- ours to write.
 local legacy = {}
 function PL.is_legacy(tr, fx)
   if not (tr and fx) then return false end
@@ -120,7 +136,7 @@ function PL.is_legacy(tr, fx)
   local key = g or (tostring(tr) .. ":" .. tostring(fx))
   local v = legacy[key]
   if v == nil then
-    v = (reaper.TrackFX_GetNumParams(tr, fx) or 0) > PL.REAPER_PARAMS
+    v = (reaper.TrackFX_GetNumParams(tr, fx) or 0) > PL.REAPER_PARAMS and is_probe(tr, fx)
     if g then legacy[key] = v end
   end
   return v

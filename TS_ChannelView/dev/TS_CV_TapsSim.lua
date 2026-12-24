@@ -239,7 +239,7 @@ reaper = {
   TrackFX_GetNumParams = function(tr, a)
     local f = F(a)
     if f and f.name:find("TrackProbe", 1, true) then return NEW and 3 or 57 end
-    return 10
+    return f and f.np or 10
   end,
   GetTrackGUID = function(tr) return "{TRACK}" end,
   GetProjectStateChangeCount = function() now_t = now_t; return math.random(1, 1 << 30) end,
@@ -1502,6 +1502,23 @@ if NEW then
   TP.listen_hold("b", track, nil, function(on) sw[#sw + 1] = tostring(on) end)
   TP.listen_release("b")
   check("listen hold: the band's own Solo, on and off", table.concat(sw, ","), "true,false")
+end
+
+-- a plugin that takes the probe's place in the chain, before the scripts
+-- have looked again: nothing of the probe's is written into it
+do
+  reset(); TP.invalidate(); TP.sync(track)
+  TP.is_tapped(track, "{C2}")                      -- (where the probe is, remembered)
+  local own = {}
+  for p = 0, 60 do own[p] = 0.25 end
+  table.insert(track.fx, 6, fx("VST3: bx_townhouse", "{NEW}", 2, 2, { params = own, np = 61 }))
+  TP.touched(track, "{C1}"); TP.touched(track, "{C2}")
+  TP.set_mb(track, "{C2}", { 200, 2000 }); TP.set_fine(track, "{C2}")
+  local n = 0
+  for p = 0, 60 do if own[p] ~= 0.25 then n = n + 1 end end
+  check("a plugin in the probe's old place: left alone", n, 0)
+  now_t = now_t + 1
+  check("the probe found again", select(2, TP.tap_index(track, "{C2}")), 6)
 end
 
 -- a plugin's own meters moving on the test noise aren't touches: no new
