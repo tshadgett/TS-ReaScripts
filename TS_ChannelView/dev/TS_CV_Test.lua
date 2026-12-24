@@ -1376,6 +1376,20 @@ do
       .. tostring(M.has_vu({ controls = { lp.controls[1] } }, "lvl")), "true true")
     check("vu picture: bad lines, none", tostring(M.vu_pic_of("needle|1,2|1|#000000|0:1")) .. tostring(M.vu_pic_of("lights|x")) .. tostring(M.vu_pic_of("")), "nilnilnil")
     check("taper: kept", lp.controls[4].taper, 0.5)
+    -- Span<n>: a dial over a part of its parameter, either way
+    local s1, s2 = M.span_of("0.3,0"), M.span_of("0.35, 0.65")
+    check("span: its ends on the dial, backwards", M.span_in(s1, 0.3) .. " " .. M.span_in(s1, 0) .. " " .. M.span_in(s1, 0.9), "0 1 0")
+    check("span: the dial back to the parameter", ("%.3f %.3f %.3f"):format(M.span_out(s1, 0), M.span_out(s1, 1), M.span_out(s2, 0.5)), "0.300 0.000 0.500")
+    check("span: there and back", ("%.3f"):format(M.span_in(s1, M.span_out(s1, 0.4))), "0.400")
+    check("span: bad lines, none", tostring(M.span_of("0.3")) .. tostring(M.span_of("0.5,0.5")) .. tostring(M.span_of("0,2")) .. tostring(M.span_of(nil)), "nilnilnilnil")
+    M.set("SpanPlug", { controls = { { param = 1, type = "knob", label = "", span = { 0.3, 0 }, img = M.img_of("cap.png|strip|64|down|lo|0|||44") },
+      { param = 1, type = "toggle", label = "", span = { 0, 0.5 } } } })
+    M.save(); M.reload()
+    local ls = M.get("SpanPlug")
+    local cs = M.copy(ls).controls[1]
+    check("span: kept and copied, a knob's or fader's only", table.concat(ls.controls[1].span, ",") .. " " .. table.concat(cs.span, ",") .. " " .. tostring(ls.controls[2].span), "0.3,0 0.3,0 nil")
+    check("fader picture: its cap's travel kept", ls.controls[1].img.travel .. " " .. cs.img.travel .. " " .. tostring(M.img_of("cap.png|strip|64").travel), "0.44 0.44 nil")
+    M.remove("SpanPlug"); M.save()
     check("linked: kept, both ways", lp.linked.attr .. " " .. lp.linked.with[1][1] .. " " .. lp.linked.with[2][1] .. " " .. tostring(lp.linked.with[3][2]), "InternalLink 0 3 true")
     local cp = M.copy(lp)
     check("picture meter, taper, linked: copied", tostring(cp.controls[1].vu.pic ~= nil) .. " " .. cp.controls[4].taper .. " " .. tostring(cp.linked ~= nil), "true 0.5 true")
@@ -1395,9 +1409,13 @@ do
     check("vu picture: a scale of one point, none", tostring(M.vu_pic_of("lights|1,3||n0:0").own), "nil")
     if okp and VUp.pic_gr then
       local Tm, TPm = require("TS_CV_FXTree"), require("TS_CV_Taps")
-      local was = { Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading }
+      local was = { Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading, reaper.TrackFX_GetNamedConfigParm, reaper.TrackFX_GetParamNormalized }
       local native, est, on = true, false, true
-      Tm.gain_reduction = function() return -3 end
+      -- (T.gain_reduction's peak hold still up at 9, the plugin back at 3)
+      Tm.gain_reduction = function() return 9 end
+      local says, knobs = "-3", {}
+      reaper.TrackFX_GetNamedConfigParm = function() return true, says end
+      reaper.TrackFX_GetParamNormalized = function(_, _, p) return knobs[p] or 0.5 end
       Tm.reports_gr = function() return true end
       Tm.reports_gr_natively = function() return native end
       Tm.gr_estimated = function() return est end
@@ -1406,12 +1424,25 @@ do
       TPm.reading = function() return 4 end
       local function rd(pic) return ("%.1f"):format((VUp.pic_gr("tr", { addr = 0, guid = "{G}", name = "x" }, pic))) end
       check("vu picture: a reported figure read back to dB", rd(po), "6.0")
-      check("vu picture: with no scale, as reported", rd(M.vu_pic_of("lights|1,3|")), "-3.0")
+      check("vu picture: with no scale, as reported", rd(M.vu_pic_of("lights|1,3|")), "3.0")
       est = true
-      check("vu picture: a measured figure isn't scaled", rd(po), "-3.0")
+      check("vu picture: a measured figure isn't scaled", rd(po), "9.0")
       native = false
       check("vu picture: nor one the probe reads", rd(po), "4.0")
-      Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading = table.unpack(was, 1, 7)
+      -- c<band>:<per dB>:<amount>,<band>,...: a gain change, either way from 0
+      native, est, says = true, false, "6"
+      local cl = "lights|-3,-1,1,3|c1:2:0,1,2,3"
+      local hi, lo = M.vu_pic_of(cl), M.vu_pic_of("lights|-3,-1,1,3|c0:2:0,1,2,3")
+      check("vu picture: a gain change kept as written", hi.line == cl and tostring(hi.change.hi) .. " " .. tostring(lo.change.hi) .. " " .. #hi.change.knobs, "true false 4")
+      check("vu picture: a gain change with the knobs in the middle", rd(hi), "0.0")
+      knobs = { [0] = 1, [1] = 1 }                    -- one knob up, on the high band
+      check("vu picture: a gain change on its own band only", rd(hi) .. " " .. rd(lo), "3.0 0.0")
+      knobs, says = { [0] = 0, [1] = 0.5 }, "-6"      -- one down, on both
+      check("vu picture: a gain change downwards, on both", rd(hi) .. " " .. rd(lo), "-1.5 -1.5")
+      on = false
+      check("vu picture: a gain change, bypassed", rd(hi), "0.0")
+      Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading,
+        reaper.TrackFX_GetNamedConfigParm, reaper.TrackFX_GetParamNormalized = table.unpack(was, 1, 9)
     end
     M.remove("PicPlug"); M.save()
   end
@@ -9739,6 +9770,49 @@ do
   FN.IMG_DIR = dir0
 end
 
+-- pictures past a size in memory: the ones not drawn for a while go; one
+-- there was no memory for is tried again later, a bad one isn't
+do
+  local FN = require("TS_CV_Finish")
+  local dir0, time0, mb0 = FN.IMG_DIR, reaper.time_precise, FN.PIC_MB
+  FN.IMG_DIR = (os.tmpname():match("^(.*[/\\])") or "/tmp/")
+  local names = {}
+  for i = 1, 5 do
+    names[i] = "tscv_mb_" .. i .. ".png"
+    local f = io.open(FN.pic_path(names[i]), "wb")
+    f:write("\137PNG\r\n\26\n" .. string.pack(">I4", 13) .. "IHDR" .. string.pack(">I4>I4", 1024, 1024) .. "rest")
+    f:close()
+  end
+  local frame, now, tries, gone, fail = 1, 100, 0, 0, nil
+  reaper.time_precise = function() return now end
+  FN.attach(setmetatable({
+    CreateImage = function() tries = tries + 1; if fail then error(fail) end; return "img" .. tries end,
+    Image_GetSize = function() return 1024, 1024 end,
+    ValidatePtr = function() return true end,
+    Attach = function() end, Detach = function() gone = gone + 1 end,
+    GetFrameCount = function() return frame end,
+  }, { __index = function() return nil end }))
+  FN.PIC_MB = 10                                    -- (each is 4 MB)
+  for i = 1, 3 do FN.picture("ctxmb", names[i]) end
+  FN.picture("ctxmb", names[4])
+  check("pictures: past the size, those on screen stay", gone, 0)
+  frame = 200
+  FN.picture("ctxmb", names[4]); FN.picture("ctxmb", names[5])
+  check("pictures: past the size, undrawn ones go", gone, 3)
+  fail, tries = "cannot allocate memory", 0
+  check("pictures: no memory, none for now", tostring(FN.picture("ctxmb", names[1])), "nil")
+  FN.picture("ctxmb", names[1])
+  check("pictures: no memory, not tried every frame", tries, 1)
+  fail, now = nil, now + FN.PIC_RETRY + 1
+  check("pictures: no memory, tried again later", FN.picture("ctxmb", names[1]) ~= nil, true)
+  fail, tries = "not a picture", 0
+  FN.picture("ctxmb", names[2]); now = now + 100; FN.picture("ctxmb", names[2])
+  check("pictures: a bad file is tried once", tries, 1)
+  reaper.time_precise, FN.PIC_MB = time0, mb0
+  for i = 1, 5 do os.remove(FN.pic_path(names[i])) end
+  FN.IMG_DIR = dir0
+end
+
 -- your pictures: each added once, its settings kept up to date, renamed,
 -- taken out, and read back
 do
@@ -13915,7 +13989,7 @@ end
 -- a value inside the knob: its number without its units, the flag kept
 do
   for _, c in ipairs({ { "12.5 ms", "12.5" }, { "-3.0 dB", "-3.0" }, { "1.20 kHz", "1.20k" }, { "50%", "50" },
-                       { "4.0:1", "4.0:1" }, { "20 L", "20L" }, { "Off", "Off" }, { "-inf dB", "-inf" },
+                       { "4.0:1", "4.0:1" }, { "20 L", "20L" }, { "2.5 k", "2.5k" }, { "2.5 k Hz", "2.5k" }, { "2.5k", "2.5k" }, { "Off", "Off" }, { "-inf dB", "-inf" },
                        { "2x", "2x" }, { "12 ms (fast)", "12 ms (fast)" }, { "", "" } }) do
     check("value inside: " .. c[1], W.unitless(c[1]), c[2])
   end

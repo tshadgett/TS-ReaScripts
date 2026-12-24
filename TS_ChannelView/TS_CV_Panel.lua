@@ -3720,10 +3720,17 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
       -- (place on the dial = parameter ^ taper)
       local taper    = ctl.taper and (ctl.type == "knob" or ctl.type == "fader") and ctl.taper or nil
       if taper then value = math.max(0, value) ^ taper end
+      -- Span<n>: a dial over a part of its parameter
+      local span     = (ctl.type == "knob" or ctl.type == "fader") and ctl.span or nil
+      if span then value = M.span_in(span, value) end
       local function make_ring(lk, rv, pp)
         local lo, hi = MD.span(lk, track)
         local live = MD.live(track, lk)
         if rv then lo, hi, live = 1 - hi, 1 - lo, 1 - live end
+        if span and pp == p then
+          lo, hi, live = M.span_in(span, lo), M.span_in(span, hi), M.span_in(span, live)
+          if lo > hi then lo, hi = hi, lo end
+        end
         return { col = lk.mod.col, lo = lo, hi = hi, live = live,
                  hot = MR.hover == lk.mod.guid
                        or (MR.ctl_hover_prev and MR.ctl_hover_prev.guid == lk.mod.guid),
@@ -4017,6 +4024,7 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
         local d = U.param_default(track, fx.addr, p)
         nv, changed = rev and (1 - d) or d, true
         if taper then nv = nv ^ taper end
+        if span then nv = M.span_in(span, nv) end
       end
       -- Ctrl+click (Cmd on a Mac) a knob or fader: a value typed in
       if ctl.type == "knob" or ctl.type == "stepped" or ctl.type == "fader" then
@@ -4025,9 +4033,11 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
         if tn then
           nv, changed = rev and (1 - tn) or tn, true
           if taper then nv = nv ^ taper end
+          if span then nv = M.span_in(span, nv) end
         end
       end
       if changed then
+        if span then nv = M.span_out(span, nv) end
         if taper then nv = math.max(0, nv) ^ (1 / taper) end
         local pv = rev and (1 - nv) or nv
         if link then MD.shift_link(track, link, pv - raw)

@@ -775,6 +775,9 @@ the reading less the Vu line's 0 VU. Further fields, in any order:
 - `n<reported>:<dB>,...`: the gain reduction the plugin reports is on a scale
   of its own; what each figure is in real dB, lowest first. A figure the
   probe measured is left alone.
+- `c<1|0>:<per dB>:<amount>,<band>,...`: a gain change, either way from 0, of
+  a plugin in two bands (1 high, 0 low) that reports one figure for both,
+  shared out by each amount knob and its band switch (VU.pic_change).
 
 GR skips T.gain_reduction's peak hold (VU.pic_gr), which reads well over a
 plugin's own meter on each hit.
@@ -793,10 +796,15 @@ plugin's own meter on each hit.
   its text in the small type.
 - Taper<n>=k: dial place = parameter ^ k, for a plugin whose dial isn't
   linear in its parameter.
+- Span<n>=<left>,<right>: a dial over a part of its parameter, left above
+  right to run it backwards. After Taper on the way in, before it on the way
+  out. The page sends the parameter's own value (c.sp).
+- Img<n>'s ninth field: how much of a fader strip its cap travels, %.
 - Linked=<attribute>=<value>|a:b,c:dr (TP.follow_link): knobs the plugin
   links inside itself, while its saved state says the link is on.
 - ReaImGui holds about a thousand images per context; TS_CV_Finish lets go
-  of pictures undrawn for a while past FN.PIC_MAX.
+  of pictures undrawn for a while past FN.PIC_MAX, or past FN.PIC_MB
+  megabytes. One there was no memory for is tried again after PIC_RETRY.
 
 ## Fonts
 

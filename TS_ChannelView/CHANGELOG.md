@@ -1,5 +1,24 @@
 # ChannelView — changelog
 
+## 4.21.0 — dials over part of a parameter, picture memory
+
+### ChannelView
+
+- **Dials over part of a parameter:** a layout can have a knob or fader
+  cover part of what it controls, forwards or backwards, so one parameter
+  can have a dial for each of its groups.
+- **Picture faders:** a layout can say how far the cap in the picture
+  travels, so it keeps up with the mouse.
+- **Values inside knobs:** "2.5 k" and "2.5 k Hz" now read 2.5k.
+
+### ChannelView Pro
+
+- **Faceplate meters** can show a gain change, up or down from the middle.
+- **Fixed:** a faceplate's gain reduction meter follows a plugin's own
+  figure without holding its peaks, which kept a fast gate's lights on.
+- **Fixed:** panels with many large pictures could fill the computer's
+  memory and stop with "cannot allocate memory".
+
 ## 4.20.0 — faceplates that work like the hardware
 
 ### ChannelView

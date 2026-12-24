@@ -529,6 +529,15 @@ function M.vu_pic_of(v)
     -- fall<seconds>: how slowly it falls back
     local fl = f[k]:match("^fall([%d%.]+)$")
     if fl then o.fall = tonumber(fl) end
+    -- c<1 or 0>:<per dB>:<amount>,<band>,<amount>,<band>: a gain CHANGE,
+    -- either way from 0, of a plugin in two bands that reports one figure for
+    -- both. 1 the high band, 0 the low; what it reports per dB in one band;
+    -- then each amount knob and its band switch (low, both, high)
+    local cb, ck, cl = f[k]:match("^c([01]):([%d%.]+):([%d,]+)$")
+    if cb and tonumber(ck) > 0 then
+      local t = nums(cl)
+      if #t >= 2 and #t % 2 == 0 then o.change = { hi = cb == "1", per = tonumber(ck), knobs = t } end
+    end
     local p, list = f[k]:match("^p(%d+):(.+)$")
     if p then
       local srcs = {}
@@ -794,6 +803,10 @@ function M.img_of(v)
   -- (d: the value inside it in dark ink, for a see-through picture on a light plate)
   im.dark = flags:find("d") ~= nil or nil
   if parts[8] and parts[8] ~= "" and not parts[8]:find("[/\\]") then im.file2 = parts[8] end
+  -- (a fader's filmstrip: how much of its length its cap travels, %, so the
+  -- cap keeps up with the mouse)
+  local tv = tonumber(parts[9] or "")
+  if tv and tv >= 10 and tv < 100 then im.travel = tv / 100 end
   return im
 end
 function M.img_line(im)
@@ -803,7 +816,7 @@ function M.img_line(im)
     (im.arc and "a" or "") .. (im.nums and "n" or "") .. (im.ring and "r" or "")
       .. ((im.shadow == "tall" and "t") or (im.shadow == "normal" and "s") or "") .. (im.keep and "k" or "")
       .. (im.pair and "m" or "") .. (im.dark and "d" or ""),
-    im.file2 or "" }, "|")
+    im.file2 or "" }, "|") .. (im.travel and ("|%d"):format(math.floor(im.travel * 100 + 0.5)) or "")
 end
 function M.copy_img(im)
   if not im then return nil end
@@ -2703,6 +2716,8 @@ local function parse_section(sect)
         invert  = (f & 2) ~= 0,
         -- Taper<n>: a dial whose places aren't its parameter's (place = parameter ^ taper)
         taper   = M.taper_of(sect["Taper" .. i]),
+        -- Span<n>: a dial over a part of its parameter, left end to right end
+        span    = (t == "knob" or t == "fader") and M.span_of(sect["Span" .. i]) or nil,
         no_rule = (f & 4) ~= 0,
         live    = (f & 8) ~= 0,
         noname  = ((f & 128) ~= 0) or nil,
@@ -3017,6 +3032,7 @@ local function serialize(layout)
     if shape_line(c) then out["Shape" .. (i - 1)] = shape_line(c) end
     if back_of(c.back) then out["Back" .. (i - 1)] = back_of(c.back) end
     if c.taper then out["Taper" .. (i - 1)] = ("%g"):format(c.taper) end
+    if c.span then out["Span" .. (i - 1)] = ("%g,%g"):format(c.span[1], c.span[2]) end
     if c.type == "combo" and C.plate_key(c.boxc) then out["BoxCol" .. (i - 1)] = C.plate_key(c.boxc) end
     -- the grain of its background, or a divider's section, when it has one
     local styled = back_of(c.back) or ((c.type == "divider" or c.type == "section") and (c.style == "inset" or c.style == "plate"))
@@ -3997,6 +4013,16 @@ function M.taper_of(v)
   local k = tonumber(v or "")
   return (k and k >= 0.05 and k <= 20 and k ~= 1) and k or nil
 end
+-- Span<n>=<lo>,<hi>: the parameter's values at a dial's left and right end
+-- (lo above hi: it runs the other way)
+function M.span_of(v)
+  local lo, hi = (v or ""):match("^%s*([%d%.]+)%s*,%s*([%d%.]+)%s*$")
+  lo, hi = tonumber(lo or ""), tonumber(hi or "")
+  return (lo and hi and lo <= 1 and hi <= 1 and math.abs(hi - lo) > 0.001) and { lo, hi } or nil
+end
+-- a parameter's value as a place on the dial, and back
+function M.span_in(s, v) return math.max(0, math.min(1, (v - s[1]) / (s[2] - s[1]))) end
+function M.span_out(s, v) return s[1] + math.max(0, math.min(1, v)) * (s[2] - s[1]) end
 function M.choices_of_line(v)
   local map, any = {}, false
   for item in ((v or "") .. "|"):gmatch("([^|]*)|") do
@@ -4734,7 +4760,7 @@ function M.copy(layout)
   end
   for i, c in ipairs(layout.controls or {}) do
     out.controls[i] = { param = c.param, type = c.type, bipolar = c.bipolar,
-                        invert = c.invert, taper = c.taper, no_rule = c.no_rule, live = c.live, noname = c.noname, vin = c.vin, noframe = c.noframe,
+                        invert = c.invert, taper = c.taper, span = c.span and { c.span[1], c.span[2] } or nil, no_rule = c.no_rule, live = c.live, noname = c.noname, vin = c.vin, noframe = c.noframe,
                         layer = c.layer, anchor = c.anchor, anchor_x = c.anchor_x, grad = M.grad_copy(c.grad),
                         label = c.label, style = c.style, cap = c.cap, size = c.size,
                         buttons = c.buttons, nbtn = c.nbtn, back = c.back, boxc = c.boxc, brush = c.brush,

@@ -1650,7 +1650,7 @@ function W.unitless(s)
   end
   if rest == "" then return num end
   if rest:match("^[LRC]$") or rest == "x" then return num .. rest end
-  if rest:match("^k%a") then return num .. "k" end
+  if rest:match("^k%a") or rest:match("^k%s*$") or rest:match("^k%s+Hz$") then return num .. "k" end
   if rest:match("^[%a%%\194\176\194\181/]+$") then return num end
   return s
 end
@@ -3718,7 +3718,7 @@ function W.picture_fader(ctx, id, x, y, w, h, value, im, dir, tip)
     local dx, dy = ImGui.GetMouseDelta(ctx)
     local d = across and dx or -dy
     if d ~= 0 then
-      local sens = 1 / math.max(1, across and w or h)
+      local sens = 1 / math.max(1, (across and w or h) * (im.travel or 1))
       if (ImGui.GetKeyMods(ctx) & ImGui.Mod_Shift) ~= 0 then sens = sens * C.FINE_MULT end
       value = math.max(0, math.min(1, value + d * sens))
       changed = true
