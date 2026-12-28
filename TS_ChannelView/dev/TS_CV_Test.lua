@@ -1443,6 +1443,74 @@ do
       check("vu picture: a gain change, bypassed", rd(hi), "0.0")
       Tm.gain_reduction, Tm.reports_gr, Tm.reports_gr_natively, Tm.gr_estimated, Tm.get_enabled, Tm.guid_at, TPm.reading,
         reaper.TrackFX_GetNamedConfigParm, reaper.TrackFX_GetParamNormalized = table.unpack(was, 1, 9)
+      -- meters worked out from the sound: a gate, one band, a de-esser, transients
+      local wasr, wasp, wasb = VUp.reading, reaper.TrackFX_GetParamNormalized, { TPm.set_mb, TPm.band_gr, TPm.mb_level, TPm.panel_open }
+      local lv, pk, kn = -40, -37, {}
+      VUp.reading = function() return lv, pk end
+      reaper.TrackFX_GetParamNormalized = function(_, _, p) return kn[p] or 0 end
+      local cut
+      TPm.set_mb = function(_, _, x) cut = table.concat(x, " ") return true end
+      TPm.band_gr = function(_, _, k) return k * 2 end
+      local bands = { -30, -12, -20 }
+      TPm.mb_level = function(_, _, _, k) return bands[k] end
+      TPm.panel_open = function() end
+      local function wk(line)
+        local pic = M.vu_pic_of(line)
+        local v = VUp.pic_work("tr", { addr = 0, guid = "{G}" }, pic)
+        return tostring(VUp.pic_worked(pic)) .. " " .. (v and ("%.1f"):format(v) or "nil")
+      end
+      local gt = "lights|1,3||gate1:-52,-12,2,0,40,3,1.12,4"
+      kn = { [1] = 0.5, [2] = 0.5, [4] = 1 }                       -- shuts at -32, 20 dB
+      check("vu picture: a gate shut, by its range", wk(gt), "gr 20.0")
+      pk = -30
+      check("vu picture: a gate open", wk(gt), "gr 0.0")
+      kn[3], pk = 1, -37
+      check("vu picture: an expander, by how far under", wk(gt), "gr 5.6")
+      kn[4] = 0
+      check("vu picture: a gate switched off", wk(gt), "gr 0.0")
+      check("vu picture: one band's reduction", wk("lights|1,3||bg3:150,1000,6000") .. " " .. cut, "gr 6.0 150 1000 6000")
+      check("vu picture: one band's level", wk("lights|-30,-3||bl2:150,1000"), "level -12.0")
+      bands = { -6, -28, -46, -90 }
+      check("vu picture: a band with only its neighbour's sound", wk("lights|1,3||bg2:150,1000,6000"), "gr 0.0")
+      check("vu picture: a band with next to nothing", wk("lights|1,3||bg3:150,1000,6000"), "gr 0.0")
+      bands = { -6, -40, -30, -36 }
+      check("vu picture: a quiet band of its own", wk("lights|1,3||bg4:150,1000,6000"), "gr 8.0")
+      bands = { -30, -12, -20 }
+      check("vu picture: no such band, a plain meter", tostring(VUp.pic_worked(M.vu_pic_of("lights|1||bg5:150,1000,6000"))), "nil")
+      kn, bands = { [2] = 1 }, { -30, -12 }
+      check("vu picture: a de-esser on sibilance", wk("lights|1,3||dess2:5000,6"), "gr 6.0")
+      bands = { -40, -12 }
+      kn = { [2] = 1 }
+      do
+        local wt = { Tm.get_enabled, Tm.reports_gr_natively, Tm.gr_estimated, Tm.guid_at, TPm.reading }
+        local vr = VUp.reading
+        Tm.get_enabled, Tm.reports_gr_natively, Tm.gr_estimated = function() return true end, function() return false end, function() return false end
+        Tm.guid_at, TPm.reading = function() return "{G}" end, function() return 7.5 end
+        VUp.reading = function() return 7.5 end
+        check("vu picture: a reduction less its de-esser's",
+          ("%.1f"):format(VUp.pic_gr("tr", { addr = 0, guid = "{G}" }, M.vu_pic_of("lights|1,3||ldess2:5000,6"))), "1.5")
+        VUp.reading = function(_, _, src) if src == "gr" then return 7.5 end return -40, -37 end
+        kn = { [1] = 0.5, [2] = 0.1, [4] = 1 }                     -- a gate, 4 dB down
+        local lg = M.vu_pic_of("lights|1,3||lgate1:-52,-12,2,0,40,3,1.12,4")
+        check("vu picture: a compressor behind a shut gate", ("%.1f"):format(VUp.pic_gr("tr", { addr = 0, guid = "{G}" }, lg)), "0.0")
+        kn[1] = 0
+        check("vu picture: a compressor behind an open gate", ("%.1f"):format(VUp.pic_gr("tr", { addr = 0, guid = "{G}" }, lg)), "7.5")
+        kn = { [2] = 1 }
+        VUp.reading = vr
+        Tm.get_enabled, Tm.reports_gr_natively, Tm.gr_estimated, Tm.guid_at, TPm.reading = table.unpack(wt, 1, 5)
+      end
+      bands = { -12, -40 }
+      check("vu picture: a de-esser on a low note", wk("lights|1,3||dess2:5000,6"), "gr 0.0")
+      lv, pk = -23, -10
+      check("vu picture: transients over the average", wk("lights|1,3||crest2"), "gr 10.0")
+      lv, pk = -21, -18
+      check("vu picture: what a knob asks, less what the level takes", wk("lights|1,3||less2:0:0,1:90;-30:0,-6:60"), "gr 60.0")
+      kn = { [1] = 0.5, [2] = 1 }
+      check("vu picture: a level before two knobs",
+        ("%.1f"):format(VUp.pic_gain("tr", { addr = 0, guid = "{G}" }, M.vu_pic_of("lights|1||x1:0:0,1:8|x2:0:0,1:-6"))), "2.0")
+      check("vu picture: a plain meter isn't worked out", tostring(VUp.pic_worked(M.vu_pic_of("lights|1,3|"))), "nil")
+      VUp.reading, reaper.TrackFX_GetParamNormalized = wasr, wasp
+      TPm.set_mb, TPm.band_gr, TPm.mb_level, TPm.panel_open = table.unpack(wasb, 1, 4)
     end
     M.remove("PicPlug"); M.save()
   end

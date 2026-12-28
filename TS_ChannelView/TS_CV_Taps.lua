@@ -580,6 +580,8 @@ local function wants_mb(tr, addr)
   for _, c in ipairs((layout and layout.controls) or {}) do
     for _, b in ipairs((c.vis and c.vis.bands) or {}) do if M.band_dynamic(b) then return true end end
     if c.vis and c.vis.kind == "frange" then return true end
+    -- (and a faceplate meter's one band)
+    if c.vu and c.vu.look == "picture" and c.vu.pic and (c.vu.pic.band or c.vu.pic.dess or c.vu.pic.nodess) then return true end
   end
   local cv = layout and layout.canvas
   local k = cv and cv.kind

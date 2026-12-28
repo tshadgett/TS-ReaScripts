@@ -511,7 +511,11 @@ function M.vu_pic_of(v)
     if xp then
       local t = {}
       for a, b in xl:gmatch("(%-?[%d%.]+):(%-?[%d%.]+)") do t[#t + 1] = { tonumber(a), tonumber(b) } end
-      if #t > 1 then o.offg, o.offlaw = tonumber(xp), t end
+      -- (several knobs: the others after the first)
+      if #t > 1 and o.offg then
+        o.offmore = o.offmore or {}
+        o.offmore[#o.offmore + 1] = { p = tonumber(xp), law = t }
+      elseif #t > 1 then o.offg, o.offlaw = tonumber(xp), t end
     end
     -- n<reported>:<dB>,<reported>:<dB>,...: the gain reduction the plugin
     -- reports is on a scale of its own: what each figure is in real dB. Only
@@ -526,6 +530,57 @@ function M.vu_pic_of(v)
     -- needle's own, and how far a peaky sound reads under its RMS (over, when negative)
     local v1, v2, v3 = f[k]:match("^vu([%d%.]+),([%d%.]+),(%-?[%d%.]+)$")
     if v1 then o.quick = { tonumber(v1), tonumber(v2), tonumber(v3) } end
+    -- bg<band>:<Hz>,<Hz>,...: one band's gain reduction, the probe's audio
+    -- split at those crossovers (up to three); bl<band>:...: its level
+    local bk, bn, bx = f[k]:match("^b([gl])(%d):([%d%.,]+)$")
+    if bk then
+      local t = nums(bx)
+      if #t >= 1 and #t <= 3 and tonumber(bn) >= 1 and tonumber(bn) <= #t + 1 then
+        o.band = { gr = bk == "g", k = tonumber(bn), xos = t }
+      end
+    end
+    -- gate<threshold param>:<dBFS it shuts at with that knob down>,<up>,
+    -- <range param>,<dB down>,<dB up>,<expander switch param>,<its dB per dB
+    -- under the threshold>,<switch param of the whole section>: a gate's
+    -- reduction, worked out from the peak level going in, for a plugin that
+    -- doesn't report it
+    -- (lgate...: a gain reduction that is nothing while that gate is down,
+    -- for the meter of the compressor behind it)
+    local gn, gp, gl = f[k]:match("^(l?)gate(%d+):([%-%d%.,]+)$")
+    if gp then
+      local t = nums(gl)
+      if #t == 8 then
+        o[gn == "l" and "nogate" or "gate"] = { thr = tonumber(gp), t0 = t[1], t1 = t[2], range = t[3], r0 = t[4], r1 = t[5],
+                   exp = t[6], slope = t[7], on = t[8] }
+      end
+    end
+    -- dess<amount param>:<Hz>,<dB>: a de-esser that works on how much of the
+    -- sound is over that frequency, not on its level: its reduction, up to
+    -- that much with the knob full up
+    -- (ldess...: a gain reduction less that one's, for a compressor's own
+    -- meter where only the two together can be measured)
+    local dn, dp, dl = f[k]:match("^(l?)dess(%d+):([%d%.,]+)$")
+    if dp then
+      local t = nums(dl)
+      if #t == 2 then o[dn == "l" and "nodess" or "dess"] = { p = tonumber(dp), xos = { t[1] }, max = t[2] } end
+    end
+    -- less<param>:<at>:<v>,<at>:<v>,...;<level>:<v>,...: what that knob asks
+    -- for, less what the level going in takes back (a gain that gives way as
+    -- it gets louder)
+    local lp, l1, l2 = f[k]:match("^less(%d+):([^;]+);(.+)$")
+    if lp then
+      local function law(s)
+        local t = {}
+        for a, b in s:gmatch("(%-?[%d%.]+):(%-?[%d%.]+)") do t[#t + 1] = { tonumber(a), tonumber(b) } end
+        return #t > 1 and t or nil
+      end
+      local a, b = law(l1), law(l2)
+      if a and b then o.less = { p = tonumber(lp), knob = a, level = b } end
+    end
+    -- crest<amount param>: how far its peaks stand over its average, as
+    -- much of it as that knob gives (a transient shaper's display)
+    local cp = f[k]:match("^crest(%d+)$")
+    if cp then o.crest = tonumber(cp) end
     -- fall<seconds>: how slowly it falls back
     local fl = f[k]:match("^fall([%d%.]+)$")
     if fl then o.fall = tonumber(fl) end

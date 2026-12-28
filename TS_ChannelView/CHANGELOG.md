@@ -1,5 +1,22 @@
 # ChannelView — changelog
 
+## 4.22.0 — more live meters on faceplates
+
+### ChannelView
+
+- **Layouts with the new faceplate meters** open and measure what they need.
+
+### ChannelView Pro
+
+- **Faceplate meters the plugin doesn't report:** a gate's lights, one band
+  of a multiband (reduction or level), a de-esser's bar, a transient display
+  and an output level ring can now move too, worked out from the sound going
+  in and the plugin's knobs. They need TS_TrackProbe on the track, and are
+  close estimates rather than the plugin's own figures.
+- **A compressor's meter** no longer shows the reduction of the gate or
+  de-esser in front of it, where a layout says there is one.
+- The web page shows them as well.
+
 ## 4.21.0 — dials over part of a parameter, picture memory
 
 ### ChannelView

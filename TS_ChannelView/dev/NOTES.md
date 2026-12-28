@@ -771,13 +771,31 @@ the reading less the Vu line's 0 VU. Further fields, in any order:
   selector's choice, or before an output knob with that law.
 - `vu<avg s>,<needle s>,<n>`: quicker than the probe's 300 ms average
   (VU.quick_level works the level between two readings back out of it).
-- `fall<s>`: how slowly lights go out.
+- `fall<s>`: how slowly lights go out, or a level's needle falls back.
 - `n<reported>:<dB>,...`: the gain reduction the plugin reports is on a scale
   of its own; what each figure is in real dB, lowest first. A figure the
   probe measured is left alone.
 - `c<1|0>:<per dB>:<amount>,<band>,...`: a gain change, either way from 0, of
   a plugin in two bands (1 high, 0 low) that reports one figure for both,
   shared out by each amount knob and its band switch (VU.pic_change).
+
+Several `x` fields add up. For what the plugin doesn't report, worked out
+from the sound going in (VU.pic_worked, VU.pic_work; 4.22):
+
+- `bg<band>:<Hz>,<Hz>,...` one band's reduction, the probe's audio split at
+  up to three crossovers (TP.set_mb: one plugin per probe, the last panel to
+  ask). `bl<band>:...` its level. A band holding only its neighbour's sound
+  through the split shows no reduction (VU.band_share).
+- `gate<thr>:<dB down>,<dB up>,<range>,<r0>,<r1>,<exp>,<slope>,<on>`: a
+  gate's, or with the exp switch on an expander's, from the peak level.
+  `lgate...` on the compressor behind it: nothing while that gate is down.
+- `dess<amount>:<Hz>,<max dB>`: a de-esser, by how much of the sound is over
+  that frequency. `ldess...`: a measured reduction less the de-esser's.
+- `less<p>:<at>:<v>,...;<level>:<v>,...`: what a knob asks for, less what the
+  level takes back.
+- `crest<amount>`: how far the peaks stand over the average.
+
+These are estimates fitted to one plugin with test tones, not readings.
 
 GR skips T.gain_reduction's peak hold (VU.pic_gr), which reads well over a
 plugin's own meter on each hit.
