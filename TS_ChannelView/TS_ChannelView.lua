@@ -1,9 +1,9 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.21.0
+-- @version 4.22.0
 -- @changelog
---  Dials over part of a parameter, picture faders that keep up with the
---  mouse. Pro: gain change meters, and picture memory kept in bounds. See
+--  Pro: more live meters on faceplates (gates, single bands, de-essers,
+--  transients), worked out from the sound. Install Pro 4.22.0 with it. See
 --  the CHANGELOG.
 -- @license MIT
 -- @provides
