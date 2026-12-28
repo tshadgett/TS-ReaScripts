@@ -1508,6 +1508,8 @@ do
       kn = { [1] = 0.5, [2] = 1 }
       check("vu picture: a level before two knobs",
         ("%.1f"):format(VUp.pic_gain("tr", { addr = 0, guid = "{G}" }, M.vu_pic_of("lights|1||x1:0:0,1:8|x2:0:0,1:-6"))), "2.0")
+      check("vu picture: two selectors",
+        ("%.1f"):format(VUp.pic_gain("tr", { addr = 0, guid = "{G}" }, M.vu_pic_of("lights|1||o1:0,3,9|o2:1,2"))), "5.0")
       check("vu picture: a plain meter isn't worked out", tostring(VUp.pic_worked(M.vu_pic_of("lights|1,3|"))), "nil")
       VUp.reading, reaper.TrackFX_GetParamNormalized = wasr, wasp
       TPm.set_mb, TPm.band_gr, TPm.mb_level, TPm.panel_open = table.unpack(wasb, 1, 4)

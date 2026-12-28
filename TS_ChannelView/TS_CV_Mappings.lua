@@ -503,7 +503,11 @@ function M.vu_pic_of(v)
     local op, ol = f[k]:match("^o(%d+):(.+)$")
     if op then
       local t = nums(ol)
-      if #t > 1 then o.offp, o.offs = tonumber(op), t end
+      -- (several selectors: the others after the first)
+      if #t > 1 and o.offp then
+        o.offsmore = o.offsmore or {}
+        o.offsmore[#o.offsmore + 1] = { p = tonumber(op), at = t }
+      elseif #t > 1 then o.offp, o.offs = tonumber(op), t end
     end
     -- x<param>:<at>:<dB>,<at>:<dB>,...: a level before the plugin's output
     -- knob: what that knob adds at each position, taken off the probe's

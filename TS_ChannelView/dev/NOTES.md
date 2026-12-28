@@ -779,7 +779,7 @@ the reading less the Vu line's 0 VU. Further fields, in any order:
   a plugin in two bands (1 high, 0 low) that reports one figure for both,
   shared out by each amount knob and its band switch (VU.pic_change).
 
-Several `x` fields add up. For what the plugin doesn't report, worked out
+Several `x` fields, or several `o` fields, add up. For what the plugin doesn't report, worked out
 from the sound going in (VU.pic_worked, VU.pic_work; 4.22):
 
 - `bg<band>:<Hz>,<Hz>,...` one band's reduction, the probe's audio split at
