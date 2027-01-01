@@ -1811,5 +1811,9 @@ S.arrange, which returns copies placed, named and left out to suit
 - Flows are read once from Softube's preset files into "Flow cache" beside
   TS_CV_Flow.lua. Those with a module in F.UNSAFE stop REAPER when loaded
   this way, so they're left off the list.
+- 360 Link's plugin is changed in the XML inside its state (K.swap), and
+  the four sizes around it with it. It loads a moment later, so K.watch
+  waits up to 20 s for it and then puts the old state back. Redo after
+  "No plugin" can fail (2 of 3 tries in REAPER).
 - The web page doesn't arrange: it shows the layout's controls as laid out.
 - `lua5.4 dev/TS_CV_SlotsTest.lua` tests it on states it makes up.

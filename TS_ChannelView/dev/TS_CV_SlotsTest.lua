@@ -84,6 +84,9 @@ do -- a layout of someone's own is left alone
   local lk = { knob(1, 0, 0) }
   fx = { name = "VST3: SSL 360 Link (SSL)", guid = "g2", addr = 2 }
   check("own 360 Link layout: not arranged", S.arrange(lk, {}, fx, lk), lk)
+  local pick = virt("Hosted plugin")
+  check("own 360 Link layout: its selector its own", S.chooser(pick, { pick }), nil)
+  check("360 Link: a state it doesn't know is refused", pcall(S.LINK.swap, "nonsense", { none = true }), false)
   check("another plugin: none of it", S.is({ name = "VST3: Pro-Q 4 (FabFilter)" }), false)
 end
 
@@ -143,6 +146,14 @@ if dir then
       local i = io.open(dir .. "/" .. f, "rb")
       local c = i:read("a"); i:close()
       if f:find("^link") or f:find("bxE") then check("saved " .. f, pcall(S.LINK.hosted, c), true); print("     holds " .. tostring(S.LINK.hosted(c)))
+        -- another plugin put in it, and taken out (not the Link's bus version)
+        if not f:find("^linkbc") then
+          local w = { name = 'A & B "Strip"', id = "1a2b3c", file = "C:\\x\\a&b.vst3" }
+          local b = S.LINK.swap(S.unb64(c), w)
+          check("  ... another plugin in it", S.LINK.hosted(S.b64(b)), w.name)
+          check("  ... its size told right", string.unpack("<I4", b) - string.unpack("<I4", S.unb64(c)), #b - #S.unb64(c))
+          check("  ... and none", S.LINK.hosted(S.b64(S.LINK.swap(b, { none = true }))), nil)
+        end
       elseif f:find("^mix") or f:find("^mas") or f:find("^try") then
         local ok, st = pcall(S.FLOW.open, S.unb64(c))
         check("saved " .. f, ok, true)

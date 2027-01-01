@@ -21,10 +21,11 @@ layouts themselves come separately.
   themselves the next time ChannelView starts.
 - **Softube Flow Mixing and Flow Mastering:** choose a flow from the panel;
   its knobs show with their names and colours, in Softube's order.
-- **SSL 360 Link:** controls the plugin loaded in it doesn't have are left
-  off, and the others get the names from its 360 Link map.
-- Choosing a module, console or flow is one undo. One that can't be loaded
-  leaves the plugin as it was.
+- **SSL 360 Link:** choose the plugin it holds from the panel, out of the
+  installed ones that have a 360 Link map (Windows). Controls that plugin
+  doesn't have are left off, and the others get the names from its map.
+- Choosing a module, console, flow or plugin is one undo. One that can't
+  be loaded leaves everything as it was.
 - Your own layouts for these plugins stay as you made them.
 
 ## 4.22.0 — more live meters on faceplates
