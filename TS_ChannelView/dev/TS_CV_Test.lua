@@ -14100,6 +14100,13 @@ do
   check("value inside: drawn", ok and "ok" or tostring(err), "ok")
   local seen = table.concat(texts, ",")
   check("value inside: in the knob, not under it", (seen:find("12.5,12.5", 1, true) and "in" or seen) .. " " .. tostring(seen:find("ms", 1, true)), "in nil")
+  do
+    local function to(n) return function(q) return #q <= n end end
+    for _, c in ipairs({ { "20000", 4, "20k" }, { "100.0", 4, "100" }, { "22.00", 4, "22.0" }, { "-30.0", 4, "-30" }, { "+12.0", 4, "+12" },
+                         { "12.5", 4, "12.5" }, { "12500", 4, "12k" }, { "Off now", 4, "Off now" }, { "20000", 5, "20000" } }) do
+      check("value inside: in " .. c[2] .. " letters " .. c[1], W.shorter_value(c[1], to(c[2])), c[3])
+    end
+  end
   texts = {}
   ok, err = pcall(W.dual_knob, "ctx", "##vin2", "Freq", 0.4, 0.6, { vin = true, shown1 = "1.2 kHz", shown2 = "+3.0 dB" })
   check("value inside: a concentric knob drawn", ok and "ok" or tostring(err), "ok")

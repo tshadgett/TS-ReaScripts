@@ -1,5 +1,32 @@
 # ChannelView — changelog
 
+## 4.23.0 — Console 1, Softube Flow and SSL 360 Link panels
+
+### ChannelView
+
+- **Values in picture knobs:** a number too long for the knob is written
+  shorter instead of cut: 20000 reads 20k, 100.0 reads 100. A dial drawn by
+  ChannelView does so only where the number would have been cut.
+- A small selector's arrow no longer covers a setting that fills its box.
+
+### ChannelView Pro
+
+Layouts made for these plugins can now follow what's loaded in them. The
+layouts themselves come separately.
+
+- **Softube Console 1:** choose the module in each slot, or a whole console,
+  from the panel. Only the loaded module's controls show, with their own
+  names, switches and lists. The modules can be put in another order and
+  switched on and off in a list. Modules you add later are found by
+  themselves the next time ChannelView starts.
+- **Softube Flow Mixing and Flow Mastering:** choose a flow from the panel;
+  its knobs show with their names and colours, in Softube's order.
+- **SSL 360 Link:** controls the plugin loaded in it doesn't have are left
+  off, and the others get the names from its 360 Link map.
+- Choosing a module, console or flow is one undo. One that can't be loaded
+  leaves the plugin as it was.
+- Your own layouts for these plugins stay as you made them.
+
 ## 4.22.0 — more live meters on faceplates
 
 ### ChannelView

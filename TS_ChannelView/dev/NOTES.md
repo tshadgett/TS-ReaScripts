@@ -1788,3 +1788,28 @@ runs deferred scripts one at a time on its main thread. Settings taken up
 bump `upkeep_rev`; every window clears TS_CV_State's cache when it sees it
 change. Two instances of the module in one Lua state (package.loaded
 cleared) stand in for two windows in the tests.
+
+## Plugins whose controls change with what's loaded (TS_CV_Slots, Pro)
+
+Console 1 (TS_CV_Slots), Softube's Flow suites (TS_CV_Flow) and SSL's 360
+Link (TS_CV_Link) keep what's loaded in them in their saved state, not in
+parameters. TS_CV_Panel's P.visible hands the layout's controls to
+S.arrange, which returns copies placed, named and left out to suit
+(`from` is the layout's own control, `slot_steps` its settings).
+
+- Only a layout made for it is arranged: S.ours (a "<slot> module" virtual
+  selector in it), F.ours (a virtual selector "Flow"), K.ours (its plate's
+  file name). S.chooser and S.is_order want the layout's controls for that.
+- S.default is asked about every plugin's parameters (U.param_default), so
+  it must return nil for one not arranged here.
+- A module is loaded by writing vst_chunk back with one slot's record
+  changed; the state is a zstd frame, which TS_CV_Zstd reads, and writes
+  uncompressed. Anything not recognised in a state is an error, and
+  nothing is written.
+- A new console of Softube's has to be added to S.CONSOLES by hand; modules
+  come from the map files in Softube's SSX folder.
+- Flows are read once from Softube's preset files into "Flow cache" beside
+  TS_CV_Flow.lua. Those with a module in F.UNSAFE stop REAPER when loaded
+  this way, so they're left off the list.
+- The web page doesn't arrange: it shows the layout's controls as laid out.
+- `lua5.4 dev/TS_CV_SlotsTest.lua` tests it on states it makes up.

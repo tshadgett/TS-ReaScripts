@@ -732,6 +732,8 @@ end
 -- range for it (Values ▸ Custom range). Kept for the session per instance,
 -- parameter and range.
 local zero_at = {}
+-- (a plugin whose parameters have become other ones: Console 1's modules)
+function U.forget_defaults() zero_at = {} end
 local function zero_norm(track, addr, param)
   local UN = require("TS_CV_Units")
   local fmt = UN.formatter(track, addr, param)
@@ -747,6 +749,10 @@ local function zero_norm(track, addr, param)
   return false
 end
 function U.param_default(track, addr, param)
+  -- (Console 1's modules know their own)
+  local sl = package.loaded.TS_CV_Slots
+  local d = sl and sl.default and sl.default(track, addr, param)
+  if d then return d end
   local g = reaper.TrackFX_GetFXGUID and reaper.TrackFX_GetFXGUID(track, addr)
   local rg = U.range_of(param)
   local custom = rg and not rg.only
