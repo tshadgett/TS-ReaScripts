@@ -1,10 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.22.0
+-- @version 4.23.0
 -- @changelog
---  Pro: more live meters on faceplates (gates, single bands, de-essers,
---  transients), worked out from the sound. Install Pro 4.22.0 with it. See
---  the CHANGELOG.
+--  Long values in picture knobs are written shorter instead of cut. Pro:
+--  layouts for Console 1, Softube Flow and SSL 360 Link can follow what's
+--  loaded in them. Install Pro 4.23.0 with it. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
