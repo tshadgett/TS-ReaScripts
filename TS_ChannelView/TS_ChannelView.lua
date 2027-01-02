@@ -4,7 +4,8 @@
 -- @changelog
 --  Long values in picture knobs are written shorter instead of cut. Pro:
 --  layouts for Console 1, Softube Flow and SSL 360 Link can follow what's
---  loaded in them. Install Pro 4.23.0 with it. See the CHANGELOG.
+--  loaded in them, and Desk & Tape has RiverFlux RF-SUM. Install Pro
+--  4.23.0 with it. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua
