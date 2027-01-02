@@ -1523,13 +1523,18 @@ function P.visible(controls, track, fx)
   if not (track and fx) then return controls or {} end
   local any = false
   for _, c in ipairs(controls or {}) do if c.show then any = true break end end
-  if not any then return controls or {} end
+  -- (Softube's Flow and SSL's 360 Link follow what's loaded in them, with
+  -- or without rules of the layout's own)
+  local sl = P.SLOTS and P.SLOTS.is(fx)
+  if not any and (not sl or sl == "c1") then return controls or {} end
   local base = U.plugin_key(fx.name or "")
   local shown = M.visible(controls, function(p, vname)
     if vname then return St.vvalue(fx.guid, vname, base, controls) end
     return reaper.TrackFX_GetParamNormalized(track, fx.addr, p) or 0
   end, function(p, n) return require("TS_CV_Units").reads_as(track, fx.addr, fx.guid, p, n) end)
   shown.grid = controls.grid
+  -- (Console 1: the controls its modules have, where they suit them)
+  if sl then return P.SLOTS.arrange(shown, track, fx, controls) end
   return shown
 end
 
@@ -1543,8 +1548,15 @@ P.VIRT_COL = 0x8a63e6ff
 -- A virtual control: a button, a selector (chips or a dropdown) or a
 -- knob with no parameter behind it; its setting is the instance's own
 -- (TS_CV_State St.vget). Returns its act (for the right-click).
-local function draw_virtual(ctx, dl, id, ctl, item, fx, controls, key)
+local function draw_virtual(ctx, dl, id, ctl, item, fx, controls, key, track)
   local name = M.vname_of(ctl)
+  -- Console 1: which module a slot holds (TS_CV_Slots)
+  local slot = P.SLOTS and track and P.SLOTS.is(fx) and P.SLOTS.chooser(ctl, controls)
+  if slot then return P.draw_chooser(ctx, id, ctl, item, fx, track, slot) end
+  -- ... and the order they run in
+  if P.SLOTS and track and P.SLOTS.is(fx) and P.SLOTS.is_order(ctl, controls) then
+    return P.SLOTS.draw_order(ctx, dl, ImGui, W, track, fx, id, hx(item.w), hy(item.h))
+  end
   local base = M.split_variant(key)
   local v = St.vvalue(fx.guid, name, base, controls)
   local shown = M.vtext(ctl, v)
@@ -1588,6 +1600,31 @@ local function draw_virtual(ctx, dl, id, ctl, item, fx, controls, key)
     St.vset(fx.guid, name, nv)
     -- a REAPER action for the setting picked, when it has one (VAct<n>)
     M.run_vaction(ctl, nv)
+  end
+  return act
+end
+
+-- Console 1's module slots (TS_CV_Slots, Pro): the list a slot's module is
+-- picked from. The arrows step through it; the wheel doesn't, since each
+-- module it passed would be loaded.
+P.SLOTS = ED.module("TS_CV_Slots")
+function P.draw_chooser(ctx, id, ctl, item, fx, track, slot)
+  local list, shown, value, full = P.SLOTS.choices(track, fx, slot)
+  local keep_lh, keep_gap = W.LABEL_H, C.LABEL_GAP
+  W.LABEL_H, C.LABEL_GAP = 0, 0
+  local changed, nv, act = W.combo(ctx, id, "", value or 0, shown, nil,
+    { tooltip = M.vname_of(ctl) .. ": " .. (full or shown), steps = list or false, current = full or shown, list_step = true, w = hx(item.w),
+      style = ctl.style, box = P.box_col(ctl), ink = W.lit_col(ctl.cap), small_text = ctl.size == "small" or nil })
+  W.LABEL_H, C.LABEL_GAP = keep_lh, keep_gap
+  if not list then return act end
+  if act.step then
+    changed, nv = false, nil
+    if act.wrap and #list > 1 then nv = P.step_choice(list, full or shown, value or 0, act.step, true); changed = nv ~= nil end
+  end
+  if changed and nv then
+    local best
+    for _, e in ipairs(list) do if not best or math.abs(e.norm - nv) < math.abs(best.norm - nv) then best = e end end
+    if best then P.SLOTS.pick(track, fx, slot, best.entry) end
   end
   return act
 end
@@ -3599,7 +3636,7 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
   for _, item in ipairs(lay.items) do
     local ctl = item.ctl
     -- find this control's index in the source list for the context menu
-    repeat ci = ci + 1 until controls[ci] == ctl or ci > #controls
+    repeat ci = ci + 1 until controls[ci] == (ctl.from or ctl) or ci > #controls
     local i = ci
 
     ImGui.SetCursorScreenPos(ctx, gx0 + item.x, gy0 + item.y)
@@ -3673,7 +3710,7 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
       end
 
     elseif M.is_virtual(ctl) then
-      local act = draw_virtual(ctx, dl, id, ctl, item, fx, controls, key)
+      local act = draw_virtual(ctx, dl, id, ctl, item, fx, controls, key, track)
       if act and act.right_click then req.ctx_control = i end
 
     elseif not ctl.param or ctl.param < 0 or ctl.param >= nparams then
@@ -3857,7 +3894,7 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
       elseif ctl.type == "combo" and item.kind == "buttons" then
         -- its choices as buttons: the plugin's own names (button_choices),
         -- or yours
-        local list = M.choice_list(key, p, button_choices(track, fx.addr, p, key, ctl.nbtn), track, fx.addr)
+        local list = ctl.slot_steps or M.choice_list(key, p, button_choices(track, fx.addr, p, key, ctl.nbtn), track, fx.addr)
         local lit = W.lit_col(ctl.cap)
         -- a colour of its own for each choice you've given one
         local on_cols
@@ -3869,6 +3906,18 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
           { dir = ctl.buttons, n = ctl.nbtn, w = hx(item.w), h = hy(item.h),
             leds = ctl.leds, ledn = ctl.ledn, upto = ctl.upto, pattern = P.step_pattern(ctl), img = ctl.img,
             nobtn = ctl.nobtn, gap = ctl.bgap, place = ctl.place, rev = ctl.invert, short = item.short, tooltip = tip, on_col = lit, on_cols = on_cols, style = ctl.style, mod = modded })
+      elseif ctl.type == "combo" and ctl.slot_steps then
+        -- (Console 1's modules: its list is the loaded module's own)
+        local list, cur = ctl.slot_steps, nil
+        for _, e in ipairs(list) do if not cur or math.abs(e.norm - raw) < math.abs(cur.norm - raw) then cur = e end end
+        for _, e in ipairs(list) do if e.text == shown then cur = e end end
+        changed, nv, act = W.combo(ctx, id, label, value, shown, nil,
+          { tooltip = tip, steps = list, current = cur and cur.text, list_step = true, w = hx(item.w), mod = modded,
+            style = ctl.style, box = P.box_col(ctl), small_text = ctl.size == "small" or nil, ink = W.lit_col(ctl.cap) })
+        if act.step then
+          local to = P.step_choice(list, cur and cur.text, raw, act.step, act.wrap)
+          if to then nv, changed = to, true end
+        end
       elseif ctl.type == "combo" then
         -- Its list is read from the plugin when it's opened (and kept while
         -- it's open), or when an arrow or the wheel steps it; a plugin that

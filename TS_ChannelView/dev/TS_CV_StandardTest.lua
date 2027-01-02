@@ -18,7 +18,8 @@ for _, n in ipairs({ "TS_CV_Pro", "TS_CV_GridEditor", "TS_CV_MapPanel", "TS_CV_M
                      "TS_CV_CanvasSetup", "TS_CV_EQPanel", "TS_CV_RolePanel", "TS_CV_Delay",
                      "TS_CV_Trimmer", "TS_CV_TrimmerPanel", "TS_CV_KnobEditor", "TS_CV_Recipes",
                      "TS_CV_Switches", "TS_CV_Finish", "TS_CV_Tiles", "TS_CV_PluginColours",
-                     "TS_CV_Vendors", "TS_CV_Light", "TS_CV_VU", "TS_CV_ConsoleState" }) do PRO[n] = true end
+                     "TS_CV_Vendors", "TS_CV_Light", "TS_CV_VU", "TS_CV_ConsoleState",
+                     "TS_CV_Slots", "TS_CV_Zstd", "TS_CV_Flow", "TS_CV_Link" }) do PRO[n] = true end
 local asked = {}
 table.insert(package.searchers, 1, function(name)
   if PRO[name] then

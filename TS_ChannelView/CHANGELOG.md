@@ -1,5 +1,47 @@
 # ChannelView — changelog
 
+## 4.23.0 — Console 1, Softube Flow and SSL 360 Link panels, RF-SUM
+
+### ChannelView
+
+- **Values in picture knobs:** a number too long for the knob is written
+  shorter instead of cut: 20000 reads 20k, 100.0 reads 100. A dial drawn by
+  ChannelView does so only where the number would have been cut.
+- A small selector's arrow no longer covers a setting that fills its box.
+
+### ChannelView Pro
+
+Layouts made for these plugins can now follow what's loaded in them. The
+layouts themselves come separately.
+
+- **Softube Console 1:** choose the module in each slot, or a whole console,
+  from the panel. Only the loaded module's controls show, with their own
+  names, switches and lists. The modules can be put in another order and
+  switched on and off in a list. Modules you add later are found by
+  themselves the next time ChannelView starts.
+- **Softube Flow Mixing and Flow Mastering:** choose a flow from the panel;
+  its knobs show with their names and colours, in Softube's order.
+- **SSL 360 Link:** choose the plugin it holds from the panel, out of the
+  installed ones that have a 360 Link map (Windows). Controls that plugin
+  doesn't have are left off, and the others get the names from its map.
+- Choosing a module, console, flow or plugin is one undo. One that can't
+  be loaded leaves everything as it was.
+- Your own layouts for these plugins stay as you made them.
+- **Desk & Tape: RiverFlux RF-SUM** (Relic 0.5.7), its five consoles as
+  types. Apply puts an RF-SUM Channel on every track (not on a folder
+  inside a bus: the tracks in it have theirs) and the Desk on the master.
+  Each bus is a group on the Desk, up to 64, and its channels follow the
+  group's strip there. The console panel has its Drive and Weight, each
+  channel's low and high cut and its own group, and the Desk's own Drive,
+  Crosstalk and Supply Sag.
+- **Desk & Tape's *Hide its plugins*** is off to start, on both tabs, so its
+  plugins show in the row. Tick it to leave them out again; if you've ever
+  changed that tick, it stays as you set it.
+- **Fixed:** tape plugins you'd put on a track yourself were left out of the
+  row, and could be moved to the top of the chain, even with Desk & Tape
+  never set up. With *Hide its plugins* on, only the machine set up there
+  is hidden and kept in its slot.
+
 ## 4.22.0 — more live meters on faceplates
 
 ### ChannelView

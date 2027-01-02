@@ -1135,6 +1135,14 @@ picker uses an optgroup per group.
   joins. Setting every VCC parameter in turn, and opening a new project tab
   while VCC is loaded, have both crashed REAPER: nothing sweeps its
   parameters.
+- RF-SUM (Relic 0.5.7): the Channels find the Desk by themselves, in
+  REAPER's process; the audio stays on the tracks. A group's Console on the
+  Desk goes over its Channels' own while their Follow Group Console is on,
+  so both are set (CO.rfsum_groups; "Per Channel" where buses of different
+  types share a group). A new Channel starts in Group 1, not Direct: a
+  track with no bus has to be set to Direct. Drive is 0..10 and keeps its
+  level; Bypass keeps the latency (64 samples). Each has over 2000
+  parameters (MIDI CCs), so a name that isn't there is slow to look for.
 - The Analog Molecule's Flavor and Link aren't set: its Link is
   overwritten by its own shared memory every block. A type is set as the
   Flux / Thermal / Analog values the flavour applies (CO.TAMD_FLAVOURS).
@@ -1788,3 +1796,32 @@ runs deferred scripts one at a time on its main thread. Settings taken up
 bump `upkeep_rev`; every window clears TS_CV_State's cache when it sees it
 change. Two instances of the module in one Lua state (package.loaded
 cleared) stand in for two windows in the tests.
+
+## Plugins whose controls change with what's loaded (TS_CV_Slots, Pro)
+
+Console 1 (TS_CV_Slots), Softube's Flow suites (TS_CV_Flow) and SSL's 360
+Link (TS_CV_Link) keep what's loaded in them in their saved state, not in
+parameters. TS_CV_Panel's P.visible hands the layout's controls to
+S.arrange, which returns copies placed, named and left out to suit
+(`from` is the layout's own control, `slot_steps` its settings).
+
+- Only a layout made for it is arranged: S.ours (a "<slot> module" virtual
+  selector in it), F.ours (a virtual selector "Flow"), K.ours (its plate's
+  file name). S.chooser and S.is_order want the layout's controls for that.
+- S.default is asked about every plugin's parameters (U.param_default), so
+  it must return nil for one not arranged here.
+- A module is loaded by writing vst_chunk back with one slot's record
+  changed; the state is a zstd frame, which TS_CV_Zstd reads, and writes
+  uncompressed. Anything not recognised in a state is an error, and
+  nothing is written.
+- A new console of Softube's has to be added to S.CONSOLES by hand; modules
+  come from the map files in Softube's SSX folder.
+- Flows are read once from Softube's preset files into "Flow cache" beside
+  TS_CV_Flow.lua. Those with a module in F.UNSAFE stop REAPER when loaded
+  this way, so they're left off the list.
+- 360 Link's plugin is changed in the XML inside its state (K.swap), and
+  the four sizes around it with it. It loads a moment later, so K.watch
+  waits up to 20 s for it and then puts the old state back. Redo after
+  "No plugin" can fail (2 of 3 tries in REAPER).
+- The web page doesn't arrange: it shows the layout's controls as laid out.
+- `lua5.4 dev/TS_CV_SlotsTest.lua` tests it on states it makes up.

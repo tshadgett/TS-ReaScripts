@@ -1655,14 +1655,40 @@ function W.unitless(s)
   return s
 end
 
+-- A number too long for a dial's middle, written shorter: ten thousand and
+-- up in kilos, else with fewer decimals, the first way that fits. One that
+-- can't be shortened stays as it is.
+function W.shorter_value(text, fits)
+  local num, tail = text:match("^([%+%-]?%d+%.?%d*)(k?)$")
+  if not num or fits(text) then return text end
+  local n = tonumber(num)
+  if tail == "" and math.abs(n) >= 10000 then n, tail = n / 1000, "k" end
+  local best = text
+  for d = 2, 0, -1 do
+    local s = ("%." .. d .. "f"):format(n)
+    if num:sub(1, 1) == "+" and s:sub(1, 1) ~= "+" then s = "+" .. s end
+    if d > 0 and tail == "k" then s = s:gsub("%.?0+$", "") end
+    if #s + #tail < #best then
+      best = s .. tail
+      if fits(best) then break end
+    end
+  end
+  return best
+end
+
 -- The value in a knob's middle, cut to the dial's width, its ink by the
 -- dial's colour (`back`; none for a picture, which gets white on a shadow).
--- `wide`: how many radii it may take across (1.7). Returns how tall it was.
-function W.inner_value(ctx, dl, cx, cy, r, text, back, dim, wide)
+-- `wide`: how many radii it may take across (1.7); `pic`: it's on a picture.
+-- Returns how tall it was.
+function W.inner_value(ctx, dl, cx, cy, r, text, back, dim, wide, pic)
   text = W.unitless(text)
   if text == "" then return 0 end
   W.push_small(ctx)
   local _, th = ImGui.CalcTextSize(ctx, "0")
+  -- (a picture has its own ring to stay inside; on a dial drawn here only
+  -- what would be cut is shortened)
+  local room = r * (pic and math.min(wide or 1.7, 1.32) or wide or 1.7)
+  text = W.shorter_value(text, function(s) return ImGui.CalcTextSize(ctx, s) <= room end)
   local ink, shadow = 0xf2f3f5ff, 0x000000c0
   if back and U.is_light(back) then ink, shadow = 0x16181bff, 0xffffff50 end
   if dim then ink, shadow = U.with_alpha(ink, 0x80), U.with_alpha(shadow, 0x40) end
@@ -1870,7 +1896,7 @@ function W.knob(ctx, id, label, value, formatted, opts)
       dim = opts.dim, hot = hovered or active, marks = sc and sc.marks, short = vin })
   end
   local vth = vin and W.inner_value(ctx, dl, cx, cy, dial_r, formatted,
-    (not pic) and knob_centre_col(opts.style, opts.cap, opts.look) or (opts.img and opts.img.dark and 0xffffffff) or nil, opts.dim) or 0
+    (not pic) and knob_centre_col(opts.style, opts.cap, opts.look) or (opts.img and opts.img.dark and 0xffffffff) or nil, opts.dim, nil, pic) or 0
   if opts.mod then
     -- (under the value, when it's inside)
     local dr = math.max(2.0, dial_r * 0.14)
@@ -3262,6 +3288,8 @@ function W.combo(ctx, id, label, value, formatted, step_norm, opts)
       ImGui.DrawList_AddTriangleFilled(dl, ax - 2.5 * d, ay - 4, ax - 2.5 * d, ay + 4, ax + 2.5 * d, ay, c)
     end
   -- a caret on anything that opens a list, including one not yet fetched
+  -- (not over a setting that fills a small box)
+  elseif opts.small_text and tw > (bx2 - bx1) - 18 then
   elseif have or steps == nil then
     local ax, ay = bx2 - 5, (by1 + by2) * 0.5 + 1
     ImGui.DrawList_AddTriangleFilled(dl, ax - 3, ay - 2, ax + 1, ay - 2, ax - 1, ay + 2,
