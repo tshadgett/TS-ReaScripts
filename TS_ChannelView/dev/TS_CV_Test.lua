@@ -1072,10 +1072,11 @@ do
   local pext = { con_id = "rfsum", con_type_rfsum = "VCA" }
   local CHN, DSK = "VST3: RF-SUM Channel (Riverflux Audio)", "VST3: RF-SUM DESK (Riverflux Audio)"
   local CON = { "Class A", "VCA", "Op-Amp", "Valve", "Limiter" }
-  local PN = { [CHN] = { "Mix", "Bypass", "S1 Bypass", "S1 Summing Channel Drive", "S1 Summing Channel Lo Cut",
+  local PN = { [CHN] = { "Mix", "Bypass", "S1 Bypass", "S1 Summing Channel Drive", "S1 Summing Channel Weight", "S1 Summing Channel Lo Cut",
       "S1 Summing Channel Hi Cut", "S1 Summing Channel Send To Group", "S1 Summing Channel Card",
       "S1 Summing Channel Console", "S1 Summing Channel Follow Group Console", "Input" },
-    [DSK] = { "Mix", "Bypass", "S1 Summing Desk Mix Console" } }
+    [DSK] = { "Mix", "Bypass", "S1 Summing Desk Mix Console", "S1 Summing Desk Desk Drive", "S1 Summing Desk Crosstalk",
+      "S1 Summing Desk Supply Sag" } }
   for n = 1, 64 do table.insert(PN[DSK], ("S1 Summing Desk Group %d Console"):format(n)) end
   local function new(n) local f = { n = n, v = {} }; f.v["S1 Summing Channel Send To Group"] = 1 / 64; return f end
   local function tk(name, parent, depth, recv)
@@ -1106,6 +1107,8 @@ do
     end,
     ValidatePtr2 = function() return true end, GetTrackStateChunk = function() return false, "" end,
     Undo_BeginBlock2 = function() end, Undo_EndBlock2 = function() end, PreventUIRefresh = function() end,
+    EnumInstalledFX = function(i) local n = ({ [0] = CHN, DSK })[i]; return n ~= nil, n end,
+    GetTrackColor = function() return 0 end, Track_GetPeakInfo = function() return 0 end,
     TrackFX_GetCount = function(t) return #t.fx end, TrackFX_GetInstrument = function() return -1 end,
     TrackFX_GetFXGUID = function(t, i) return tostring(t.fx[i + 1]) end,
     TrackFX_GetFXName = function(t, i) return true, t.fx[i + 1].n end,
@@ -1149,6 +1152,25 @@ do
   check("rfsum: buses among the stages", #CO.stages(c, 0), 7)
   check("rfsum: nothing off", #CO.check(c, 0), 0)
   check("rfsum: a bus says its group", select(2, CO.stage_of(c, b, "bus")), "Desk group 2")
+  local CDr = require("TS_CV_ConsoleDrawer")
+  check("rfsum: the Desk's own on the page", #CDr.web_layout().dk, 3)
+  CDr.web_apply("desk", { "7.5", "2" }, k)
+  CDr.web_apply("desk", { "99", "3" }, k)
+  check("rfsum: set from the page, kept in range", table.concat(CDr.web_vals(k).dk, ","), "0,7.5,10.0")
+  CDr.web_apply("weight", { "6.5" }, k)
+  do
+    local all, n = true, 0
+    for _, e in ipairs(CO.stages(c, 0)) do
+      if e.role == "channel" and e.fx then
+        n = n + 1
+        local p = CO.param(e.track, e.fx, "Summing Channel Weight")
+        all = all and p ~= nil and math.abs(reaper.TrackFX_GetParamNormalized(e.track, e.fx, p) - 0.65) < 1e-6
+      end
+    end
+    check("rfsum: Weight on every channel", all and n > 1, true)
+  end
+  check("rfsum: Weight on the page", ("%.1f"):format(CDr.web_vals(k).wt), "6.5")
+  check("rfsum: none on another console", CO.desk_fx(CO.get("vcc"), 0), nil)
   CO.move_bus_group(c, b, 1, 0)
   check("rfsum: two types in one group, per channel", grp(g) .. desk(1), "1Per Channel")
   CO.set_in(c, k, 1, false)
