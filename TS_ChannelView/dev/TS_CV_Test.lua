@@ -1114,7 +1114,7 @@ do
     TrackFX_GetFXName = function(t, i) return true, t.fx[i + 1].n end,
     TrackFX_GetNamedConfigParm = function(t, i, k) return k == "fx_name", k == "fx_name" and t.fx[i + 1].n or "" end,
     TrackFX_AddByName = function(t, n, _, at) table.insert(t.fx, -1000 - at + 1, new(n)); return -1000 - at end,
-    TrackFX_Show = function() end, TrackFX_Delete = function(t, i) table.remove(t.fx, i + 1) end,
+    TrackFX_Show = function() end, TrackFX_Delete = function(t, i) table.remove(t.fx, i + 1) return true end,
     TrackFX_CopyToTrack = function(a, i, b, j) table.insert(b.fx, j + 1, table.remove(a.fx, i + 1)) end,
     TrackFX_GetNumParams = function(t, i) return #(PN[t.fx[i + 1].n] or {}) end,
     TrackFX_GetParamName = function(t, i, p) return true, PN[t.fx[i + 1].n][p + 1] end,
@@ -1186,6 +1186,24 @@ do
   check("rfsum: none on another console", CO.own_group(CO.get("vcc"), loose), nil)
   CO.move_bus_group(c, b, 1, 0)
   check("rfsum: two types in one group, per channel", grp(g) .. desk(1), "1Per Channel")
+  -- a folder in a bus: no Channel, and one that's there comes off
+  do
+    local all = tracks
+    local toms = tk("Toms", d, 1)
+    local tom = tk("Tom 1", toms)
+    tracks = { d, k, toms, tom, s, b, g, loose, verb }
+    toms.fx = { new("VST3: ReaComp (Cockos)"), new(CHN), new(CHN) }
+    check("rfsum: a folder's Channel noted", CO.check(c, 0)[1].what .. "," .. CO.check(c, 0)[2].what, "extra,no_channel")
+    CO.follow_bus(c, toms, 0); CO.keep_in_place(c, toms, 0)
+    check("rfsum: left till Apply", #toms.fx, 3)
+    local dn, fl = CO.apply(c, CO.plan(c, 0), 0)
+    check("rfsum: inner folder skipped, its track not", #toms.fx .. toms.fx[1].n .. #tom.fx .. grp(tom) .. " " .. #dn .. #fl, "1VST3: ReaComp (Cockos)11 60")
+    check("rfsum: cards without the folder", CO.number_of(c, tom, 0) .. CO.number_of(c, s, 0), "23")
+    check("rfsum: nothing off with a folder", #CO.check(c, 0), 0)
+    check("rfsum: others don't skip", CO.skips(CO.get("vcc"), toms), false)
+    tracks = all
+    CO.apply(c, CO.plan(c, 0), 0)
+  end
   CO.set_in(c, k, 1, false)
   check("rfsum: out is its own Bypass", k.fx[2].v.Bypass == 1 and CO.is_in(c, k, 1) == false, true)
   for i = 3, 12 do tracks[#tracks + 1] = tk("B" .. i, nil, 1) end

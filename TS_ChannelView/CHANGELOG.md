@@ -28,7 +28,8 @@ layouts themselves come separately.
   be loaded leaves everything as it was.
 - Your own layouts for these plugins stay as you made them.
 - **Desk & Tape: RiverFlux RF-SUM** (Relic 0.5.7), its five consoles as
-  types. Apply puts an RF-SUM Channel on every track and the Desk on the
+  types. Apply puts an RF-SUM Channel on every track (not on a folder
+  inside a bus: the tracks in it have theirs) and the Desk on the
   master. Each bus is a group on the Desk, up to 64, and its channels follow
   the group's strip there. The console panel has its Drive and Weight, each
   channel's low and high cut and its own group, and the Desk's own Drive, Crosstalk and

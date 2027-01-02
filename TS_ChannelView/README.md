@@ -1127,7 +1127,10 @@ aren't installed are listed greyed out.
   to the master.
 - **Waves NLS** and **RF-SUM** can go last on each channel (a summing box)
   or first (preamp colour): *Channel stage*.
-- **RF-SUM** is a Channel on every track and one Desk on the master. A bus
+- **RF-SUM** is a Channel on every track and one Desk on the master. A
+  folder inside a bus is skipped (Apply takes its Channel off if it has
+  one): the tracks in it have theirs. Audio on such a folder itself goes
+  through no Channel. A bus
   has no plugin: it's a group on the Desk, and that group's strip (drive,
   width, fader, EQ) works on the bus's channels. Each channel gets its own
   *Card*, so no two are quite alike.
