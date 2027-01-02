@@ -27,6 +27,11 @@ layouts themselves come separately.
 - Choosing a module, console, flow or plugin is one undo. One that can't
   be loaded leaves everything as it was.
 - Your own layouts for these plugins stay as you made them.
+- **Desk & Tape: RiverFlux RF-SUM** (Relic 0.5.7), its five consoles as
+  types. Apply puts an RF-SUM Channel on every track and the Desk on the
+  master. Each bus is a group on the Desk, up to 64, and its channels follow
+  the group's strip there. The console panel has its Drive and each
+  channel's low and high cut.
 - **Desk & Tape's *Hide its plugins*** is off to start, on both tabs, so its
   plugins show in the row. Tick it to leave them out again; if you've ever
   changed that tick, it stays as you set it.

@@ -1135,6 +1135,14 @@ picker uses an optgroup per group.
   joins. Setting every VCC parameter in turn, and opening a new project tab
   while VCC is loaded, have both crashed REAPER: nothing sweeps its
   parameters.
+- RF-SUM (Relic 0.5.7): the Channels find the Desk by themselves, in
+  REAPER's process; the audio stays on the tracks. A group's Console on the
+  Desk goes over its Channels' own while their Follow Group Console is on,
+  so both are set (CO.rfsum_groups; "Per Channel" where buses of different
+  types share a group). A new Channel starts in Group 1, not Direct: a
+  track with no bus has to be set to Direct. Drive is 0..10 and keeps its
+  level; Bypass keeps the latency (64 samples). Each has over 2000
+  parameters (MIDI CCs), so a name that isn't there is slow to look for.
 - The Analog Molecule's Flavor and Link aren't set: its Link is
   overwritten by its own shared memory every block. A type is set as the
   Flux / Thermal / Analog values the flavour applies (CO.TAMD_FLAVOURS).

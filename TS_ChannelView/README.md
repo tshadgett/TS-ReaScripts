@@ -1104,8 +1104,9 @@ folder; *Only tracks not staged yet* leaves the rest as they are. ⟳ on a
 row stages that track, *Stage bus* a bus's channels. A track with
 Melodyne first is left alone: render it first.
 
-**Desk.** Consoles: **Slate VCC**, **Waves NLS**, **Sonimus** (its A, N, S
-and T consoles as types), **The Analog Molecule Deluxe with The Hot Summer
+**Desk.** Consoles: **Slate VCC**, **Waves NLS**, **RiverFlux RF-SUM** (its
+five consoles as types), **Sonimus** (its A, N, S and T consoles as types),
+**The Analog Molecule Deluxe with The Hot Summer
 Plus**, and **The Analog Molecule with The Hot Summer**. Consoles that
 aren't installed are listed greyed out.
 
@@ -1114,8 +1115,8 @@ aren't installed are listed greyed out.
   Analog Molecule and The Hot Summer sum on a track named *SUM*, which
   Apply makes.
 - **The tab.** Pick the console and the mix's type; each bus can have its
-  own type (its channels follow it) and its own group, numbered 1 to 8 on
-  Apply where the console has groups. *Tracks* takes the whole session or
+  own type (its channels follow it) and its own group, numbered 1 to 8
+  (RF-SUM 1 to 64) on Apply where the console has groups. *Tracks* takes the whole session or
   the selected buses. The table shows each track's stage, type, in,
   group, channel number and gain. Apply places the stages, numbers the
   channels, routes and sets the types. **Check routing** looks again; a
@@ -1124,8 +1125,12 @@ aren't installed are listed greyed out.
   one that's there, after asking; *None* takes every console plugin out
   of the project, after asking. Leaving The Hot Summer sends its buses back
   to the master.
-- **Waves NLS** can go last on each channel (a summing box) or first
-  (preamp colour): *Channel stage*.
+- **Waves NLS** and **RF-SUM** can go last on each channel (a summing box)
+  or first (preamp colour): *Channel stage*.
+- **RF-SUM** is a Channel on every track and one Desk on the master. A bus
+  has no plugin: it's a group on the Desk, and that group's strip (drive,
+  width, fader, EQ) works on the bus's channels. Each channel gets its own
+  *Card*, so no two are quite alike.
 - **The Analog Molecule and The Hot Summer** have a row of their own: the
   engine, the crosstalk and The Hot Summer's flavours.
 
@@ -1162,8 +1167,8 @@ before the fader in channel view. With a console and tape in the project
 it has a **Desk** and a **Tape** tab; folded, its title names both.
 
 - **Desk:** the type, **Drive**, *Console in* and **A / B** for the whole
-  mix; *This channel* for the track it's showing (Sonimus's Fat and its
-  low and high cut, NLS's Mic, the console's noise); and a row per bus
+  mix; *This channel* for the track it's showing (Sonimus's Fat, its
+  and RF-SUM's low and high cut, NLS's Mic, the console's noise); and a row per bus
   with its type, in, group, noise and drive.
 - **Tape:** the mix's machine with **Drive**, *Tape in* and **A / B**;
   *This channel*'s machine with its in and drive; a row per bus (its

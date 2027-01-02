@@ -1065,6 +1065,105 @@ do
   for _, k in ipairs({ "TS_CV_Tape", "TS_CV_Consoles", "TS_CV_ConsoleDrawer" }) do package.loaded[k] = kept[k] end
   reaper = real
 end
+-- RF-SUM (TS_CV_Consoles): a Channel per track, one Desk on the master,
+-- a bus as a group on the Desk
+do
+  local real = reaper
+  local pext = { con_id = "rfsum", con_type_rfsum = "VCA" }
+  local CHN, DSK = "VST3: RF-SUM Channel (Riverflux Audio)", "VST3: RF-SUM DESK (Riverflux Audio)"
+  local CON = { "Class A", "VCA", "Op-Amp", "Valve", "Limiter" }
+  local PN = { [CHN] = { "Mix", "Bypass", "S1 Bypass", "S1 Summing Channel Drive", "S1 Summing Channel Lo Cut",
+      "S1 Summing Channel Hi Cut", "S1 Summing Channel Send To Group", "S1 Summing Channel Card",
+      "S1 Summing Channel Console", "S1 Summing Channel Follow Group Console", "Input" },
+    [DSK] = { "Mix", "Bypass", "S1 Summing Desk Mix Console" } }
+  for n = 1, 64 do table.insert(PN[DSK], ("S1 Summing Desk Group %d Console"):format(n)) end
+  local function new(n) local f = { n = n, v = {} }; f.v["S1 Summing Channel Send To Group"] = 1 / 64; return f end
+  local function tk(name, parent, depth, recv)
+    return { name = name, parent = parent, depth = depth or 0, recv = recv, p = {}, fx = {} }
+  end
+  local function text(f, p, v)
+    local nm = PN[f.n][p + 1]
+    if nm:find("Group %d+ Console") then return v < 0.05 and "Per Channel" or CON[math.min(5, math.floor((v - 0.0001) * 5) + 1)] end
+    if nm:find("Console$") and not nm:find("Follow") then return CON[math.floor(v * 4 + 0.5) + 1] end
+    return ("%g"):format(v)
+  end
+  local master, tracks = tk("M"), {}
+  reaper = setmetatable({
+    GetExtState = function() return "" end,
+    GetProjExtState = function(_, _, k) return 1, pext[k] or "" end,
+    SetProjExtState = function(_, _, k, v) pext[k] = v end,
+    EnumProjects = function() return "P" end, time_precise = function() return 0 end,
+    CountTracks = function() return #tracks end, GetTrack = function(_, i) return tracks[i + 1] end,
+    GetMasterTrack = function() return master end, GetParentTrack = function(t) return t.parent end,
+    GetTrackGUID = function(t) return t.name end,
+    GetTrackNumSends = function(t, k) return k == -1 and t.recv or 0 end,
+    GetTrackSendInfo_Value = function() return 0 end,
+    GetMediaTrackInfo_Value = function(t, k) return k == "I_FOLDERDEPTH" and t.depth or (k == "B_MAINSEND" and 1 or 0) end,
+    GetSetMediaTrackInfo_String = function(t, k, v, set)
+      if k == "P_NAME" then return true, t.name end
+      if set then t.p[k] = v end
+      return true, t.p[k] or ""
+    end,
+    ValidatePtr2 = function() return true end, GetTrackStateChunk = function() return false, "" end,
+    Undo_BeginBlock2 = function() end, Undo_EndBlock2 = function() end, PreventUIRefresh = function() end,
+    TrackFX_GetCount = function(t) return #t.fx end, TrackFX_GetInstrument = function() return -1 end,
+    TrackFX_GetFXGUID = function(t, i) return tostring(t.fx[i + 1]) end,
+    TrackFX_GetFXName = function(t, i) return true, t.fx[i + 1].n end,
+    TrackFX_GetNamedConfigParm = function(t, i, k) return k == "fx_name", k == "fx_name" and t.fx[i + 1].n or "" end,
+    TrackFX_AddByName = function(t, n, _, at) table.insert(t.fx, -1000 - at + 1, new(n)); return -1000 - at end,
+    TrackFX_Show = function() end, TrackFX_Delete = function(t, i) table.remove(t.fx, i + 1) end,
+    TrackFX_CopyToTrack = function(a, i, b, j) table.insert(b.fx, j + 1, table.remove(a.fx, i + 1)) end,
+    TrackFX_GetNumParams = function(t, i) return #(PN[t.fx[i + 1].n] or {}) end,
+    TrackFX_GetParamName = function(t, i, p) return true, PN[t.fx[i + 1].n][p + 1] end,
+    TrackFX_GetParamNormalized = function(t, i, p) local f = t.fx[i + 1]; return f.v[PN[f.n][p + 1]] or 0 end,
+    TrackFX_SetParamNormalized = function(t, i, p, v) local f = t.fx[i + 1]; f.v[PN[f.n][p + 1]] = v end,
+    TrackFX_FormatParamValueNormalized = function(t, i, p, v) return true, text(t.fx[i + 1], p, v) end,
+  }, { __index = real })
+  local kept = {}
+  for _, k in ipairs({ "TS_CV_Tape", "TS_CV_Consoles", "TS_CV_ConsoleDrawer" }) do kept[k] = package.loaded[k]; package.loaded[k] = nil end
+  local CO = require("TS_CV_Consoles")
+  local c = CO.get("rfsum")
+  local function at(t, name) for p, n in ipairs(PN[t.fx[#t.fx].n]) do if n == name then return text(t.fx[#t.fx], p - 1, t.fx[#t.fx].v[n] or 0) end end end
+  local function grp(t) return math.floor((t.fx[#t.fx].v["S1 Summing Channel Send To Group"]) * 64 + 0.5) end
+  local d, b = tk("DRUMS", nil, 1), tk("BASS", nil, 1)
+  local k, s, g = tk("Kick", d), tk("Snare", d), tk("DI", b)
+  local loose, verb = tk("Vox"), tk("Verb", nil, 0, 1)
+  tracks = { d, k, s, b, g, loose, verb }
+  k.fx = { new("VST3: ReaComp (Cockos)") }
+  master.fx = { new("VST3: Limiter (X)") }
+  check("rfsum: nothing placed, no stages", #CO.stages(c, 0), 0)
+  CO.set_own_type(b, "Valve", c)
+  CO.number_groups(0)
+  local done, failed = CO.apply(c, CO.plan(c, 0), 0)
+  CO.apply_types(c, done, CO.mix_type(c, 0))
+  check("rfsum: placed, none failed", #done .. " " .. #failed, "5 0")
+  check("rfsum: the Desk first on the master", master.fx[1].n .. #master.fx, DSK .. "2")
+  check("rfsum: a Channel last on its track", k.fx[2].n, CHN)
+  check("rfsum: none on a bus or a return", #d.fx + #b.fx + #verb.fx, 0)
+  check("rfsum: groups by bus, a loose track direct", grp(k) .. grp(s) .. grp(g) .. grp(loose), "1120")
+  check("rfsum: a card each", CO.number_of(c, k, 1) .. CO.number_of(c, s, 0) .. CO.number_of(c, loose, 0), "124")
+  check("rfsum: types, a bus's own and the mix's", at(k, "S1 Summing Channel Console") .. "," .. at(g, "S1 Summing Channel Console"), "VCA,Valve")
+  local function desk(n) local nm = n and ("S1 Summing Desk Group %d Console"):format(n) or "S1 Summing Desk Mix Console"
+    for p, x in ipairs(PN[DSK]) do if x == nm then return text(master.fx[1], p - 1, master.fx[1].v[nm] or 0) end end end
+  check("rfsum: the Desk's mix and groups", desk() .. "," .. desk(1) .. "," .. desk(2) .. "," .. desk(3), "VCA,VCA,Valve,Per Channel")
+  check("rfsum: buses among the stages", #CO.stages(c, 0), 7)
+  check("rfsum: nothing off", #CO.check(c, 0), 0)
+  check("rfsum: a bus says its group", select(2, CO.stage_of(c, b, "bus")), "Desk group 2")
+  CO.move_bus_group(c, b, 1, 0)
+  check("rfsum: two types in one group, per channel", grp(g) .. desk(1), "1Per Channel")
+  CO.set_in(c, k, 1, false)
+  check("rfsum: out is its own Bypass", k.fx[2].v.Bypass == 1 and CO.is_in(c, k, 1) == false, true)
+  for i = 3, 12 do tracks[#tracks + 1] = tk("B" .. i, nil, 1) end
+  CO.number_groups(0)
+  check("rfsum: groups past eight", CO.bus_group(tracks[#tracks], c), 11)
+  check("rfsum: not another console's", CO.bus_group(tracks[#tracks], "vcc"), nil)
+  table.remove(master.fx, 1)
+  check("rfsum: no Desk noted", CO.check(c, 0)[1].what, "no_desk")
+  CO.remove_all(0)
+  check("rfsum: taken out", #k.fx .. #s.fx .. #master.fx, "101")
+  for _, n in ipairs({ "TS_CV_Tape", "TS_CV_Consoles", "TS_CV_ConsoleDrawer" }) do package.loaded[n] = kept[n] end
+  reaper = real
+end
 -- a value typed in (Ctrl+click a knob or fader)
 do
   local CH_ = require("TS_CV_Channel")
