@@ -107,7 +107,8 @@ end
 -- heard (it would be heard): it reads as nothing until then. Never one
 -- that loads something as it moves (a program, preset, impulse response,
 -- sample or file), and not kept when the plugin didn't come back to what
--- it showed before (one that answers late).
+-- it showed before (one that answers late). `force`: a click asked for its
+-- list, so playing or armed doesn't hold it back; writing automation does.
 local function raw_formatter(track, addr, p)
   return function(norm)
     if not reaper.TrackFX_FormatParamValueNormalized then return nil end
@@ -167,7 +168,7 @@ function UN.from_sweep(t, norm)
   local r = (f < 0.5) and a or b
   return r ~= "" and r or nil
 end
-function UN.formatter(track, addr, p)
+function UN.formatter(track, addr, p, force)
   -- your own range for it (U.ranges_now): read off that
   local rg = U.range_of and U.range_of(p)
   if rg and not rg.only then return function(norm) return U.range_text(rg, norm) end end
@@ -175,7 +176,7 @@ function UN.formatter(track, addr, p)
   -- a unit only: the plugin's own, read in it
   if rg then
     local was = U.with_ranges(nil)
-    local f = UN.formatter(track, addr, p)
+    local f = UN.formatter(track, addr, p, force)
     U.with_ranges(was)
     return function(norm) local t = f(norm); return t and U.unit_say(rg, t) end
   end
@@ -201,10 +202,10 @@ function UN.formatter(track, addr, p)
         local playing = reaper.GetPlayState and ((reaper.GetPlayState() or 0) & 5) ~= 0
         -- writing automation (it would record the sweep) or playing (it
         -- would be heard): not now, and asked again later
-        if am >= 2 or playing then return function() return nil end end
+        if am >= 2 or (playing and not force) then return function() return nil end end
         -- armed with its input heard (the sweep would be heard): later
         local gv = reaper.GetMediaTrackInfo_Value
-        if gv and (gv(track, "I_RECARM") or 0) > 0 and (gv(track, "I_RECMON") or 0) > 0 then
+        if not force and gv and (gv(track, "I_RECARM") or 0) > 0 and (gv(track, "I_RECMON") or 0) > 0 then
           return function() return nil end
         end
         if loads_as_it_moves(track, addr, p) then return raw end
@@ -331,9 +332,10 @@ end
 -- it isn't on (every point reads the same) is moved through its range once
 -- instead (UN.choice_runs); nil when that can't be done yet either. Read
 -- again whenever it's asked for: a plugin's list can follow another of its
--- controls (Seventh Heaven's programs, its category).
+-- controls (Seventh Heaven's programs, its category). `force`: as
+-- UN.formatter's.
 local READ_POINTS = 1024
-function UN.read_choices(track, addr, param, st)
+function UN.read_choices(track, addr, param, st, force)
   if not reaper.TrackFX_FormatParamValueNormalized then return nil end
   local n = st and (math.floor(1 / st + 0.5) + 1) or nil
   local stepped = n ~= nil and n >= 2 and n <= READ_POINTS
@@ -358,7 +360,7 @@ function UN.read_choices(track, addr, param, st)
   end
   flush()
   if not differ or #out < 2 then
-    out = UN.choice_runs(UN.formatter(track, addr, param), 64)
+    out = UN.choice_runs(UN.formatter(track, addr, param, force), 64)
     if not out then return nil end
   end
   return out

@@ -2041,8 +2041,9 @@ P.button_choices = button_choices
 -- instead; nil when that can't be done yet either. Read again whenever
 -- it's asked for, not kept: a plugin's list can follow another of its
 -- controls (Seventh Heaven's programs, its category).
-function P.read_choices(track, addr, param, key)
-  return require("TS_CV_Units").read_choices(track, addr, param, step_norm(track, addr, param, key))
+-- `force`: a click asked (as combo_steps'), so it's read while playing too.
+function P.read_choices(track, addr, param, key, force)
+  return require("TS_CV_Units").read_choices(track, addr, param, step_norm(track, addr, param, key), force)
 end
 
 -- The choice `step` along from the one shown now (its name, or nearest
@@ -3950,8 +3951,11 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
         pending_open[id] = nil
         local typed = W.type_box(ctx, id, act and act.type_in, label, shown)
         local function read_now()
-          local list = P.read_choices(track, fx.addr, p, key)
-          readable[rk] = list ~= nil
+          local list = P.read_choices(track, fx.addr, p, key, true)
+          -- (nothing while its track writes automation: not now, rather
+          -- than never)
+          if list then readable[rk] = true
+          elseif (reaper.GetMediaTrackInfo_Value(track, "I_AUTOMODE") or 0) < 2 then readable[rk] = false end
           return list and M.choice_list(key, p, list, track, fx.addr)
         end
         if typed then

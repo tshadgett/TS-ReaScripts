@@ -1385,6 +1385,17 @@ do
   local pl = P_.read_choices("tr2", 1, 32, "VST3: ValTest2")
   check("dropdown: a list from a plugin that only says what it reads now", pl and (#pl .. " " .. pl[2].text) or "none", "12 HiFi")
   check("dropdown: a step along it", P_.step_choice(pl, "Tape", 0.0417, 1, true) == pl[2].norm, true)
+  -- opened for the first time while playing: a click reads it all the same,
+  -- nothing else does, and not while its track writes automation
+  reaper.TrackFX_GetFXGUID = function() return "{VALPLAY}" end
+  reaper.GetPlayState = function() return 1 end
+  check("dropdown: playing, not read unasked", P_.read_choices("tr2", 1, 32, "VST3: ValTest2"), nil)
+  reaper.GetTrackAutomationMode = function() return 2 end
+  check("dropdown: writing automation, not read by a click", P_.read_choices("tr2", 1, 32, "VST3: ValTest2", true), nil)
+  reaper.GetTrackAutomationMode = function() return 0 end
+  local pp = P_.read_choices("tr2", 1, 32, "VST3: ValTest2", true)
+  check("dropdown: playing, read by a click", pp and (#pp .. " " .. pp[2].text) or "none", "12 HiFi")
+  check("dropdown: playing, put back", now, 0.0417)
   reaper = real
 end
 -- several selected in the grid editor: aligned, spaced, copied, pasted,
