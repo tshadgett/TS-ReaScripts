@@ -1150,9 +1150,12 @@ Machines that aren't installed are listed greyed out.
   machine's bypass (or Thru on UADx), so the latency stays the same.
 
 **Following the session.** A track added later gets its stages, a track
-moved to another bus takes that bus's type, group and machine, and with
-*Hide its plugins* on (each tab has one) the plugins stay in their slots
-and out of channel view's row.
+moved to another bus takes that bus's type, group and machine. With
+*Hide its plugins* on (each tab has one, off to start) the plugins are left
+out of channel view's row and kept in their slots; with it off they show
+there like any other, and stay where you move them. On the Tape tab it
+covers the machine set up there: a tape plugin you put on a track yourself
+keeps its panel and its place in the chain either way.
 
 **The console panel.** With *Show on Strip* on, a console panel sits
 before the fader in channel view. With a console and tape in the project

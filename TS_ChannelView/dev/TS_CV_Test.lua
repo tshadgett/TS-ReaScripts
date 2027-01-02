@@ -965,6 +965,106 @@ do
   package.loaded["TS_CV_DrumPanel"] = nil
   reaper = real
 end
+-- Tape machines and the row (TS_CV_Tape, TS_CV_ConsoleDrawer): only the
+-- one Desk & Tape looks after is left out of it and kept in its slot; one
+-- put on by hand keeps its panel and its place
+do
+  local real = reaper
+  local ext, pext, now = {}, {}, 0
+  local function tk(name, fx, parent, depth)
+    local t = { name = name, parent = parent, depth = depth or 0, p = {}, fx = {} }
+    for i, n in ipairs(fx) do t.fx[i] = n end
+    return t
+  end
+  local master, tracks = tk("M", {}), {}
+  reaper = setmetatable({
+    GetExtState = function(_, k) return ext[k] or "" end,
+    SetExtState = function(_, k, v) ext[k] = v end,
+    GetProjExtState = function(_, _, k) return 1, pext[k] or "" end,
+    SetProjExtState = function(_, _, k, v) pext[k] = v end,
+    EnumProjects = function() return "P" end,
+    time_precise = function() now = now + 5 return now end,
+    CountTracks = function() return #tracks end,
+    GetTrack = function(_, i) return tracks[i + 1] end,
+    GetMasterTrack = function() return master end,
+    GetParentTrack = function(t) return t.parent end,
+    GetTrackGUID = function(t) return t.name end,
+    GetTrackNumSends = function(t) return t.recv or 0 end,
+    GetTrackSendInfo_Value = function() return 0 end,
+    GetMediaTrackInfo_Value = function(t, k) return k == "I_FOLDERDEPTH" and t.depth or 0 end,
+    GetSetMediaTrackInfo_String = function(t, k, v, set)
+      if k == "P_NAME" then return true, t.name end
+      if set then t.p[k] = v end
+      return true, t.p[k] or ""
+    end,
+    TrackFX_GetCount = function(t) return #t.fx end,
+    GetTrackStateChunk = function() return false, "" end,
+    TrackFX_GetInstrument = function() return -1 end,
+    TrackFX_GetFXGUID = function(t, i) return "{" .. i .. "}" end,
+    TrackFX_GetFXName = function(t, i) return true, t.fx[i + 1] end,
+    TrackFX_GetNamedConfigParm = function(t, i, k)
+      if k == "fx_name" or k == "original_name" then return true, t.fx[i + 1] end
+      return false, ""
+    end,
+    TrackFX_CopyToTrack = function(a, i, b, j) table.insert(b.fx, j + 1, table.remove(a.fx, i + 1)) end,
+  }, { __index = real })
+  local kept = {}
+  for _, k in ipairs({ "TS_CV_Tape", "TS_CV_Consoles", "TS_CV_ConsoleDrawer" }) do
+    kept[k] = package.loaded[k]; package.loaded[k] = nil
+  end
+  local CDt, TAt = require("TS_CV_ConsoleDrawer"), require("TS_CV_Tape")
+  local A8, AT = "VST3: UADx Studer A800 Tape Recorder (UADx)", "VST3: UADx Ampex ATR-102 Master Tape (UADx)"
+  local DL, RF = "VST3: Devil-Loc (Soundtoys)", "VST3: RF-37 TAPE (Riverflux)"
+  local function row(t)
+    local list = { tree = {} }
+    for i = 1, #t.fx do list[i] = { guid = "{" .. (i - 1) .. "}", kind = "fx" } end
+    local o = {}
+    for _, n in ipairs(CDt.strip(t, list)) do o[#o + 1] = n.guid:sub(2, 2) end
+    return table.concat(o)
+  end
+  local bus = tk("DRUMS", { DL, AT }, nil, 1)
+  local ch  = tk("Ch", { A8, DL, AT, RF })
+  local kick = tk("Kick", { DL, AT, A8 }, bus)
+  tracks = { ch, bus, kick }
+  master.fx = { DL, AT }
+  check("tape row: hide off to start, both tabs", tostring(TAt.hide_on()) .. " " .. tostring(CDt.hide_on()), "false false")
+  TAt.set_mix("machine", "uadx_a800")
+  check("tape row: off to start, the mix's machine shown", row(ch), "0123")
+  check("tape row: off to start, nothing moved", CDt.keep_in_place(kick), false)
+  TAt.set_mix("machine", nil)
+  ext.tape_hide_fx = "0"
+  check("tape row: a saved off kept", TAt.hide_on(), false)
+  ext.tape_hide_fx, ext.con_hide_fx = "1", "1"
+  check("tape row: a saved on kept, both tabs", TAt.hide_on() and CDt.hide_on(), true)
+  check("tape row: none set up, every machine shown", row(ch), "0123")
+  check("tape row: none set up, the order left alone", CDt.keep_in_place(bus) or CDt.keep_in_place(kick), false)
+  TAt.set_mix("machine", "uadx_a800")
+  check("tape row: the mix's machine left out, the others shown", row(ch), "123")
+  check("tape row: a bus's own plugin shown", row(bus), "01")
+  check("tape row: the master's, with no mixdown machine, shown", row(master), "01")
+  CDt.keep_in_place(kick)
+  check("tape row: the mix's machine kept first, the other where it was", kick.fx[1] == A8 and kick.fx[2] == DL and kick.fx[3] == AT, true)
+  CDt.keep_in_place(bus)
+  check("tape row: a bus's plugin not moved", bus.fx[1], DL)
+  TAt.set_bus(bus, "machine", "uadx_atr102")
+  check("tape row: a bus's machine on its channels", row(kick), "01")
+  TAt.set_bus(bus, "machine", "none")
+  check("tape row: no tape on a bus, all shown", row(kick), "012")
+  TAt.set_master("machine", "uadx_atr102")
+  check("tape row: the mixdown machine left out", row(master), "0")
+  ch.fx = { A8, DL, A8 }
+  check("tape row: a second of the same shown", row(ch), "12")
+  TAt.set_hide(false)
+  check("tape row: hide off, all shown", row(ch), "012")
+  -- the console's tick likewise, on its own
+  pext = { con_id = "sonimus" }
+  ch.fx = { "VST3: N-Console (Sonimus)", DL, A8 }
+  check("tape row: the console's left out with its tick on", row(ch), "12")
+  ext.con_hide_fx = nil
+  check("tape row: the console's shown to start", row(ch), "012")
+  for _, k in ipairs({ "TS_CV_Tape", "TS_CV_Consoles", "TS_CV_ConsoleDrawer" }) do package.loaded[k] = kept[k] end
+  reaper = real
+end
 -- a value typed in (Ctrl+click a knob or fader)
 do
   local CH_ = require("TS_CV_Channel")

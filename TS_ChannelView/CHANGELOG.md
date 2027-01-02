@@ -27,6 +27,13 @@ layouts themselves come separately.
 - Choosing a module, console, flow or plugin is one undo. One that can't
   be loaded leaves everything as it was.
 - Your own layouts for these plugins stay as you made them.
+- **Desk & Tape's *Hide its plugins*** is off to start, on both tabs, so its
+  plugins show in the row. Tick it to leave them out again; if you've ever
+  changed that tick, it stays as you set it.
+- **Fixed:** tape plugins you'd put on a track yourself were left out of the
+  row, and could be moved to the top of the chain, even with Desk & Tape
+  never set up. With *Hide its plugins* on, only the machine set up there
+  is hidden and kept in its slot.
 
 ## 4.22.0 — more live meters on faceplates
 
