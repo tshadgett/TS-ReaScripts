@@ -1170,7 +1170,8 @@ it has a **Desk** and a **Tape** tab; folded, its title names both.
   mix; *This channel* for the track it's showing (Sonimus's Fat, its
   and RF-SUM's low and high cut, NLS's Mic, the console's noise); with
   RF-SUM, **Weight** on every channel beside Drive, and under *Desk* the
-  Desk's own Drive, crosstalk (*X-talk*) and supply sag (*Sag*); and a
+  Desk's own Drive, crosstalk (*X-talk*) and supply sag (*Sag*), and under
+  *This channel* the group it's sent to, which Apply keeps; and a
   row per bus with its type, in, group, noise and drive.
 - **Tape:** the mix's machine with **Drive**, *Tape in* and **A / B**;
   *This channel*'s machine with its in and drive; a row per bus (its

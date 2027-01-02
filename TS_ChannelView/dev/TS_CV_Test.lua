@@ -1171,6 +1171,19 @@ do
   end
   check("rfsum: Weight on the page", ("%.1f"):format(CDr.web_vals(k).wt), "6.5")
   check("rfsum: none on another console", CO.desk_fx(CO.get("vcc"), 0), nil)
+  -- a channel's own group: picked, kept by Apply and by its bus's moves
+  CDr.web_apply("tgrp", { "5" }, loose)
+  CDr.web_apply("tgrp", { "0" }, s)
+  CDr.web_apply("tgrp", { "7" }, g)
+  check("rfsum: own groups", grp(loose) .. grp(s) .. grp(g), "507")
+  check("rfsum: own group on the page", CDr.web_vals(loose).ch.gr .. "," .. CDr.web_vals(loose).ch.go .. "," .. CDr.web_vals(k).ch.go, "5,5,")
+  CO.move_bus_group(c, b, 3, 0)
+  CO.apply(c, CO.plan(c, 0), 0)
+  CO.apply_groups(c, 0)
+  check("rfsum: own groups kept", grp(k) .. grp(loose) .. grp(s) .. grp(g), "1507")
+  for _, t in ipairs({ loose, s, g }) do CDr.web_apply("tgrp", { "" }, t) end
+  check("rfsum: back with the bus", grp(loose) .. grp(s) .. grp(g), "013")
+  check("rfsum: none on another console", CO.own_group(CO.get("vcc"), loose), nil)
   CO.move_bus_group(c, b, 1, 0)
   check("rfsum: two types in one group, per channel", grp(g) .. desk(1), "1Per Channel")
   CO.set_in(c, k, 1, false)

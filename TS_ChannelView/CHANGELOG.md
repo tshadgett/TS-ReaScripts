@@ -31,7 +31,7 @@ layouts themselves come separately.
   types. Apply puts an RF-SUM Channel on every track and the Desk on the
   master. Each bus is a group on the Desk, up to 64, and its channels follow
   the group's strip there. The console panel has its Drive and Weight, each
-  channel's low and high cut, and the Desk's own Drive, Crosstalk and
+  channel's low and high cut and its own group, and the Desk's own Drive, Crosstalk and
   Supply Sag.
 - **Desk & Tape's *Hide its plugins*** is off to start, on both tabs, so its
   plugins show in the row. Tick it to leave them out again; if you've ever
