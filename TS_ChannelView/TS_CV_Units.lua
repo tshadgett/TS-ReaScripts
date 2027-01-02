@@ -107,8 +107,10 @@ end
 -- heard (it would be heard): it reads as nothing until then. Never one
 -- that loads something as it moves (a program, preset, impulse response,
 -- sample or file), and not kept when the plugin didn't come back to what
--- it showed before (one that answers late). `force`: a click asked for its
--- list, so playing or armed doesn't hold it back; writing automation does.
+-- it showed before (one that answers late: asked again a few times, since
+-- it does so for a moment after the transport stops). While playing it
+-- can't be read by moving it at all, a click or not: REAPER hands the
+-- plugin a move with the next block, so its text is the one before.
 local function raw_formatter(track, addr, p)
   return function(norm)
     if not reaper.TrackFX_FormatParamValueNormalized then return nil end
@@ -118,6 +120,9 @@ local function raw_formatter(track, addr, p)
   end
 end
 UN.SWEEP_N = 128
+local late = {}         -- the same key -> { how often it answered late, when }
+-- (what reads nothing now but may later: UN.read_choices says so)
+local function NOT_NOW() return nil end
 local swept = {}        -- fx GUID:param -> false (answers fine) | its readings, 0..SWEEP_N
 -- `suffix`: the unit its own display leaves off a plain number (" kHz"),
 -- put back on every plain number read
@@ -138,7 +143,7 @@ local function sweep(track, addr, p, suffix)
   local _, after = reaper.TrackFX_GetFormattedParamValue(track, addr, p, "")
   local back = reaper.TrackFX_GetParamNormalized(track, addr, p)
   if not back or math.abs(back - cur) > 1e-4 then reaper.TrackFX_SetParamNormalized(track, addr, p, cur) end
-  if trim(after or "") ~= trim(before or "") then return false end
+  if trim(after or "") ~= trim(before or "") then return nil end
   return varied and t or false
 end
 -- Never moved to read it: a control that loads something as it moves (a
@@ -158,7 +163,8 @@ function UN.from_sweep(t, norm)
   local f = x - i
   local a, b = t[i], t[math.min(UN.SWEEP_N, i + 1)]
   if f < 1e-9 or a == b or not b then return a ~= "" and a or nil end
-  if not (a:find("/", 1, true) or b:find("/", 1, true)) then
+  -- (names that end in a number aren't readings: Chamber1979, Hall1984)
+  if not (a:find("/", 1, true) or b:find("/", 1, true)) and a:match("^%s*(%a*)") == b:match("^%s*(%a*)") then
     local va, ua = UN.parse(a)
     local vb, ub = UN.parse(b)
     if va and vb and ua == ub and ua ~= "ratio" and math.abs(va) < 1e9 and math.abs(vb) < 1e9 then
@@ -168,7 +174,7 @@ function UN.from_sweep(t, norm)
   local r = (f < 0.5) and a or b
   return r ~= "" and r or nil
 end
-function UN.formatter(track, addr, p, force)
+function UN.formatter(track, addr, p)
   -- your own range for it (U.ranges_now): read off that
   local rg = U.range_of and U.range_of(p)
   if rg and not rg.only then return function(norm) return U.range_text(rg, norm) end end
@@ -176,7 +182,7 @@ function UN.formatter(track, addr, p, force)
   -- a unit only: the plugin's own, read in it
   if rg then
     local was = U.with_ranges(nil)
-    local f = UN.formatter(track, addr, p, force)
+    local f = UN.formatter(track, addr, p)
     U.with_ranges(was)
     return function(norm) local t = f(norm); return t and U.unit_say(rg, t) end
   end
@@ -202,14 +208,23 @@ function UN.formatter(track, addr, p, force)
         local playing = reaper.GetPlayState and ((reaper.GetPlayState() or 0) & 5) ~= 0
         -- writing automation (it would record the sweep) or playing (it
         -- would be heard): not now, and asked again later
-        if am >= 2 or (playing and not force) then return function() return nil end end
+        if am >= 2 or playing then return NOT_NOW end
         -- armed with its input heard (the sweep would be heard): later
         local gv = reaper.GetMediaTrackInfo_Value
-        if not force and gv and (gv(track, "I_RECARM") or 0) > 0 and (gv(track, "I_RECMON") or 0) > 0 then
-          return function() return nil end
+        if gv and (gv(track, "I_RECARM") or 0) > 0 and (gv(track, "I_RECMON") or 0) > 0 then
+          return NOT_NOW
         end
         if loads_as_it_moves(track, addr, p) then return raw end
+        local clock = reaper.time_precise and reaper.time_precise() or os.clock()
+        local lt = late[k]
+        if lt and clock < lt.t + 0.5 then return NOT_NOW end
         t = sweep(track, addr, p, suffix)
+        if t == nil then
+          local n = (lt and lt.n or 0) + 1
+          if n < 4 then late[k] = { n = n, t = clock }; return NOT_NOW end
+          t = false
+        end
+        late[k] = nil
       end
     end
     swept[k] = t
@@ -332,10 +347,10 @@ end
 -- it isn't on (every point reads the same) is moved through its range once
 -- instead (UN.choice_runs); nil when that can't be done yet either. Read
 -- again whenever it's asked for: a plugin's list can follow another of its
--- controls (Seventh Heaven's programs, its category). `force`: as
--- UN.formatter's.
+-- controls (Seventh Heaven's programs, its category). The second answer is
+-- true when it couldn't be read now but may be later (playing, armed).
 local READ_POINTS = 1024
-function UN.read_choices(track, addr, param, st, force)
+function UN.read_choices(track, addr, param, st)
   if not reaper.TrackFX_FormatParamValueNormalized then return nil end
   local n = st and (math.floor(1 / st + 0.5) + 1) or nil
   local stepped = n ~= nil and n >= 2 and n <= READ_POINTS
@@ -360,7 +375,9 @@ function UN.read_choices(track, addr, param, st, force)
   end
   flush()
   if not differ or #out < 2 then
-    out = UN.choice_runs(UN.formatter(track, addr, param, force), 64)
+    local fmt = UN.formatter(track, addr, param)
+    if fmt == NOT_NOW then return nil, true end
+    out = UN.choice_runs(fmt, 64)
     if not out then return nil end
   end
   return out

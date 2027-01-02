@@ -1429,6 +1429,10 @@ picker uses an optgroup per group.
   ones, a separator, then BeginMenu per folder in first-met order (a
   Selectable in the submenu closes the parent popup too); a search
   flattens it.
+- **List:** `List<p>=<plugin's text>@<position>|...`, layout.lists: a
+  dropdown's settings for a plugin that only names the one it is on
+  (Valhalla's). While playing REAPER gives the plugin a move with the next
+  block, so such a list can't be read then: P.read_choices falls back to this.
 - **Box colour:** `BoxCol<n>=<plate key or #rrggbb>` (c.boxc, dropdowns
   only), P.box_col, W.combo opts.box; ink cap_ink(box) unless set.
 - **Paste:** a control with param -1 (text, image, vis) is never "already
