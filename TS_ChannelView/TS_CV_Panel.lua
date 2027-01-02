@@ -1947,6 +1947,9 @@ local function combo_steps(track, addr, param, key, force)
   -- and the list appears by itself the moment it becomes safe.
   local rolling = (reaper.GetPlayState() & 1) == 1
   if rolling then
+    -- (the layout says what they are: nothing to sweep)
+    local given = M.get_list(key, param)
+    if given then return given end
     -- Never while automation is being written, whatever anyone asked for.
     -- A sweep under write/touch/latch doesn't just move the parameter, it
     -- records the entire sweep into the lane -- damage to the project
@@ -1964,6 +1967,13 @@ local function combo_steps(track, addr, param, key, force)
   if not force then
     if scan_budget <= 0 then return nil end
     scan_budget = scan_budget - 1
+  end
+
+  -- playing, a plugin that only names the setting it is on follows a move
+  -- with the next block: its names would be one behind, or all the same
+  if rolling then
+    local _, later = require("TS_CV_Units").read_choices(track, addr, param, nil)
+    if later then return nil end
   end
 
   local saved = reaper.TrackFX_GetParamNormalized(track, addr, param)
@@ -2040,9 +2050,13 @@ P.button_choices = button_choices
 -- isn't on (every point reads the same) is moved through its range once
 -- instead; nil when that can't be done yet either. Read again whenever
 -- it's asked for, not kept: a plugin's list can follow another of its
--- controls (Seventh Heaven's programs, its category).
+-- controls (Seventh Heaven's programs, its category). One that can't be read
+-- gives the layout's own list (List<p>), if it has one. The second answer is
+-- true when there's nothing now but may be later.
 function P.read_choices(track, addr, param, key)
-  return require("TS_CV_Units").read_choices(track, addr, param, step_norm(track, addr, param, key))
+  local list, later = require("TS_CV_Units").read_choices(track, addr, param, step_norm(track, addr, param, key))
+  if not list then list = M.get_list(key, param) end
+  return list, not list and later or nil
 end
 
 -- The choice `step` along from the one shown now (its name, or nearest
@@ -3950,8 +3964,9 @@ local function draw_controls(ctx, dl, x, y, w, panel_h, track, fx, layout, key, 
         pending_open[id] = nil
         local typed = W.type_box(ctx, id, act and act.type_in, label, shown)
         local function read_now()
-          local list = P.read_choices(track, fx.addr, p, key)
-          readable[rk] = list ~= nil
+          local list, later = P.read_choices(track, fx.addr, p, key)
+          -- (not now, playing say, isn't never: asked again next time)
+          if not later then readable[rk] = list ~= nil end
           return list and M.choice_list(key, p, list, track, fx.addr)
         end
         if typed then

@@ -1,5 +1,15 @@
 # ChannelView — changelog
 
+## 4.23.1 — Dropdowns first opened while playing
+
+- **Fixed:** a dropdown of a plugin that only tells REAPER the setting it is
+  on (Valhalla's, for one: ValhallaDelay's Msec, Note, Dotted, Triplet)
+  stayed dead when it was first opened while playing, until ChannelView was
+  reopened. It is now asked again once playback stops.
+- A layout can carry such a dropdown's list, so it opens while playing too.
+- Names that end in a number (ValhallaVintageVerb's Chamber1979, Hall1984) no
+  longer put odd numbers in the list.
+
 ## 4.23.0 — Console 1, Softube Flow and SSL 360 Link panels, RF-SUM
 
 ### ChannelView

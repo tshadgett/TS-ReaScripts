@@ -2686,7 +2686,7 @@ end
 local function parse_section(sect)
   local controls, aliases, states, ranges = {}, {}, {}, {}
   local choice_names, choice_by, choice_ctx, choice_folders = {}, {}, {}, {}
-  local steps, btext = {}, {}
+  local steps, btext, lists = {}, {}, {}
   local gainlaw, gainrole = {}, {}
   local meter = nil
   if sect.Meter then
@@ -2719,6 +2719,8 @@ local function parse_section(sect)
     local np = k:match("^Steps(%d+)$")
     local nv = np and tonumber(v)
     if nv and nv >= 2 and nv <= 64 then steps[tonumber(np)] = math.floor(nv) end
+    local lp = k:match("^List(%d+)$")
+    if lp then lists[tonumber(lp)] = M.list_of_line(v) end
     local cp = k:match("^Choices(%d+)$")
     if cp then
       local map = M.choices_of_line(v)
@@ -2905,6 +2907,7 @@ local function parse_section(sect)
   return { controls = controls, aliases = aliases, states = states, ranges = next(ranges) and ranges or nil, meter = meter,
            btext = next(btext) and btext or nil,
            steps = next(steps) and steps or nil,
+           lists = next(lists) and lists or nil,
            gainlaw = next(gainlaw) and gainlaw or nil,
            gainrole = next(gainrole) and gainrole or nil,
            gaincheck = (U.trim(sect.GainCheck or "") == "1") or nil,
@@ -3027,6 +3030,7 @@ local function serialize(layout)
     if line then out["Range" .. p] = line end
   end
   for p, n in pairs(layout.steps or {}) do out["Steps" .. p] = tostring(n) end
+  for p, list in pairs(layout.lists or {}) do out["List" .. p] = M.list_line(list) end
   for p, pts in pairs(layout.gainlaw or {}) do
     local line = M.gainlaw_line(pts)
     if line then out["GainLaw" .. p] = line end
@@ -4305,6 +4309,28 @@ function M.get_steps(key, param)
   return l and l.steps and l.steps[param] or nil
 end
 
+-- A dropdown's settings as the layout gives them, for a plugin that can only
+-- name the one it is on (Valhalla's) and so can't be asked while playing:
+-- List<p>=<the plugin's text>@<position 0..1>|... ; { { norm, text }, ... }.
+function M.list_of_line(v)
+  local out = {}
+  for item in (v or ""):gmatch("[^|]+") do
+    local t, at = item:match("^%s*(.-)%s*@([%d%.]+)%s*$")
+    at = tonumber(at or "")
+    if at and t ~= "" and at <= 1 then out[#out + 1] = { norm = at, text = t } end
+  end
+  return #out >= 2 and out or nil
+end
+function M.list_line(list)
+  local t = {}
+  for _, e in ipairs(list or {}) do t[#t + 1] = ("%s@%.4f"):format((e.text:gsub("[|\r\n]", " ")), e.norm) end
+  return #t >= 2 and table.concat(t, "|") or nil
+end
+function M.get_list(key, param)
+  local l = key and M.get(key)
+  return l and l.lists and l.lists[param] or nil
+end
+
 -- What a toggle shows for the plugin's own value `raw` (0..1, before any
 -- reverse): the state's name if one is set, else the plugin's text `shown`.
 function M.state_text(key, param, raw, shown)
@@ -4857,6 +4883,13 @@ function M.copy(layout)
     for p, map in pairs(layout.choice_names) do
       out.choice_names[p] = {}
       for t, n in pairs(map) do out.choice_names[p][t] = n end
+    end
+  end
+  if layout.lists then
+    out.lists = {}
+    for p, list in pairs(layout.lists) do
+      out.lists[p] = {}
+      for i, e in ipairs(list) do out.lists[p][i] = { norm = e.norm, text = e.text } end
     end
   end
   if layout.choice_folders then

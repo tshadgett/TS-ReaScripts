@@ -1,11 +1,10 @@
 -- @description ChannelView -- docked channel strip: one editable control panel per plugin
 -- @author Tim Shadgett
--- @version 4.23.0
+-- @version 4.23.1
 -- @changelog
---  Long values in picture knobs are written shorter instead of cut. Pro:
---  layouts for Console 1, Softube Flow and SSL 360 Link can follow what's
---  loaded in them, and Desk & Tape has RiverFlux RF-SUM. Install Pro
---  4.23.0 with it. See the CHANGELOG.
+--  Fixed: a dropdown of some plugins (Valhalla's, for one) stayed dead when
+--  it was first opened while playing, until ChannelView was reopened.
+--  Install Pro 4.23.1 with it. See the CHANGELOG.
 -- @license MIT
 -- @provides
 --  [main]   TS_CV_Diag.lua

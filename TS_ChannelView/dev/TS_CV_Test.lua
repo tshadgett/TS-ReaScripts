@@ -1385,6 +1385,49 @@ do
   local pl = P_.read_choices("tr2", 1, 32, "VST3: ValTest2")
   check("dropdown: a list from a plugin that only says what it reads now", pl and (#pl .. " " .. pl[2].text) or "none", "12 HiFi")
   check("dropdown: a step along it", P_.step_choice(pl, "Tape", 0.0417, 1, true) == pl[2].norm, true)
+  -- while playing, its text is a block behind a move: never read by moving
+  -- it, and asked again once stopped
+  local shown = now
+  local play = 1
+  reaper.TrackFX_GetFXGUID = function() return "{VALPLAY}" end
+  reaper.GetPlayState = function() return play end
+  reaper.time_precise = function() return 1000 end
+  reaper.TrackFX_FormatParamValueNormalized = function() return true, vtxt(shown) end
+  reaper.TrackFX_GetFormattedParamValue = function() return true, vtxt(shown) end
+  reaper.TrackFX_SetParamNormalized = function(_, _, _, v) shown = play == 1 and now or v; now = v end
+  local VK = "VST3: ValTest3"
+  local pp, later = P_.read_choices("tr2", 1, 32, VK)
+  check("dropdown: playing, not read, but later", tostring(pp) .. " " .. tostring(later), "nil true")
+  M.set(VK, { controls = {}, steps = { [32] = 13 } })
+  check("dropdown: playing, no names one behind", P_.combo_steps("tr2", 1, 32, VK, true), nil)
+  shown = now
+  M.set(VK, { controls = {}, lists = M.list_of_line("Tape@0.0400|HiFi@0.1250") and { [32] = M.list_of_line("Tape@0.0400|HiFi@0.1250") } })
+  pp, later = P_.read_choices("tr2", 1, 32, VK)
+  check("dropdown: playing, the layout's own list", pp and (#pp .. " " .. pp[2].text .. " " .. pp[2].norm .. " " .. tostring(later)), "2 HiFi 0.125 nil")
+  check("dropdown: the layout's list, copied", M.list_line(M.copy(M.get(VK)).lists[32]), "Tape@0.0400|HiFi@0.1250")
+  local VK2 = "VST3: ValTest4"
+  M.set(VK2, { controls = {}, steps = { [32] = 13 }, lists = M.copy(M.get(VK)).lists })
+  pp = P_.combo_steps("tr2", 1, 32, VK2)
+  check("dropdown: playing, the layout's own list, by its steps", pp and #pp, 2)
+  play = 0
+  pp = P_.read_choices("tr2", 1, 32, VK)
+  check("dropdown: stopped, read from the plugin", pp and (#pp .. " " .. pp[2].text) or "none", "12 HiFi")
+  check("dropdown: put back after", now, 0.0417)
+  -- just stopped, it's still a block behind: again a moment later
+  local clock = 1000
+  reaper.time_precise = function() return clock end
+  reaper.TrackFX_GetFXGUID = function() return "{VALSTOP}" end
+  reaper.TrackFX_SetParamNormalized = function(_, _, _, v) shown = clock == 1000 and now or v; now = v end
+  now, shown = 0.3, 0.3
+  M.set(VK, { controls = {} })
+  pp, later = P_.read_choices("tr2", 1, 32, VK)
+  check("dropdown: just stopped, later", tostring(pp) .. " " .. tostring(later), "nil true")
+  clock = 1001; shown = now
+  pp = P_.read_choices("tr2", 1, 32, VK)
+  check("dropdown: a moment later, read", pp and #pp, 12)
+  local yr = { [0] = "Chamber1979", "Hall1984" }
+  for i = 2, 128 do yr[i] = "Hall1984" end
+  check("dropdown: names with a year, nothing between", require("TS_CV_Units").from_sweep(yr, 0.6 / 128), "Hall1984")
   reaper = real
 end
 -- several selected in the grid editor: aligned, spaced, copied, pasted,
